@@ -326,6 +326,8 @@ There's nothing to do: once the service is running it follows KStars by itself. 
 session starts when the Scheduler starts (or the first light frame is saved; quick shots from
 the StellarMate app while you focus or align don't count) and lasts until you stop Ekos:
 stopping the Scheduler to change something and starting it again stays in the same session.
+Alerts and the hourly digest are on while imaging: from the Scheduler's first slew to a
+target (not while it sleeps waiting for one), or the first light frame.
 A typical night sends you:
 
 - **Starting session**, with pre-flight checks (battery, disk space, dew margin, camera

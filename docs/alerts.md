@@ -36,8 +36,9 @@ An all-clear you haven't set follows its problem when that's `off` or `digest`.
 `ekos-notifier config alerts` lists every name with its default and your setting, and
 `config check` catches a misspelt name. The running service picks up changes by itself.
 
-Most alerts fire only **while imaging**: from the Scheduler starting, or the first light frame,
-until the Scheduler stops or the sequence completes. Stopping the Scheduler and starting it again
+Most alerts fire only **while imaging**: from a Scheduler job starting (its slew), or the first
+light frame, until the Scheduler stops or the sequence completes. A Scheduler asleep until its
+target rises isn't imaging yet. Stopping the Scheduler and starting it again
 stays in the same session (one per night, until Ekos stops). The exceptions are marked *any
 time*.
 

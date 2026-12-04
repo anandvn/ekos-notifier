@@ -28,7 +28,8 @@ mostly at dark sites with intermittent internet.
   are consumers of the store. No internet = record silently; nothing is lost.
 - **Session model:** one session per night; Scheduler targets are segments inside it.
   Starts automatically on Ekos Scheduler start (or first manual Light frame); GUI Start/End override.
-  Lasts until Ekos stops: a Scheduler Stop and restart stays in it. *Runs* (imaging in progress)
+  Lasts until Ekos stops: a Scheduler Stop and restart stays in it. *Runs* (imaging in progress,
+  from a Scheduler job's slew or the first Light frame, not while the Scheduler sleeps)
   inside it drive the alerts, digest and summary (decided 2026-12-04, after the first field night).
   Setup (focus, polar align, calibration, trial guiding) is logged *before* the session and attached.
 - **Alert priorities:** Emergency / High / Normal / Quiet. Normal is batched into the hourly

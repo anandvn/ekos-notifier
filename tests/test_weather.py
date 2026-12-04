@@ -12,6 +12,8 @@ from ekos_notifier.indi.presets import load_builtin
 from ekos_notifier.pipeline import Pipeline
 from ekos_notifier.rules import Rules
 
+SLEW = "Job 'M 31' is slewing to target."  # a Scheduler job starting: its run starts
+
 LABELS = {
     "WEATHER_FORECAST": "Weather",
     "WEATHER_TEMPERATURE": "Temperature (C)",
@@ -107,6 +109,7 @@ def run(events, until, session=False):
             *events,
             Event(0, "ekos.state", {"state": "success"}, "ekos"),
             Event(0, "scheduler.state", {"state": "running"}, "ekos"),
+            Event(0, "ekos.log", {"module": "Scheduler", "text": SLEW}, "ekos"),
         ]
     for e in sorted(events, key=lambda e: e.ts):
         pipeline.emit(e)

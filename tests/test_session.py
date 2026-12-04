@@ -22,6 +22,11 @@ def ev(offset, kind, **data):
     return Event(EVENING + offset, kind, data)
 
 
+def slew(offset, target="IC 410"):
+    """A Scheduler job starting: what starts its run."""
+    return ev(offset, "ekos.log", module="Scheduler", text=f"Job '{target}' is slewing to target.")
+
+
 def feed(m, *events):
     out = []
     for e in events:
@@ -54,6 +59,7 @@ def test_setup_then_scheduler_then_finish_parked_or_not():
         ev(0, "ekos.state", state="success"),
         ev(60, "focus.state", state="complete"),
         ev(120, "scheduler.state", state="running"),
+        slew(125),
         ev(130, "capture.frame", type="light"),
         ev(890, "capture.state", state="complete"),  # one of the Scheduler's jobs: not the end
         ev(900, "scheduler.state", state="idle"),
@@ -75,7 +81,10 @@ def test_setup_then_scheduler_then_finish_parked_or_not():
 def test_scheduler_abort_closes_too():
     m = manager()
     out = feed(
-        m, ev(0, "scheduler.state", state="running"), ev(9, "scheduler.state", state="aborted")
+        m,
+        ev(0, "scheduler.state", state="running"),
+        slew(5),
+        ev(9, "scheduler.state", state="aborted"),
     )
     assert runs(out)[-1] == ("run.ended", "s1", "scheduler_aborted")
 
@@ -307,6 +316,7 @@ def scheduler_run(*between):
         feed(
             m,
             ev(0, "scheduler.state", state="running"),
+            slew(50),
             sched_log(100, "Job 'IC 410' slew is complete."),  # a stage, not the job
             sched_log(200, "Job 'IC 410' focusing train 'Primary' is complete."),
             *between,
@@ -346,9 +356,11 @@ def test_a_stop_in_one_run_doesnt_leak_into_the_next():
     out = feed(
         m,
         ev(0, "scheduler.state", state="running"),
+        slew(1),
         ev(99.99, "capture.state", state="aborted"),
         ev(100, "scheduler.state", state="idle"),
         ev(101, "scheduler.state", state="running"),
+        slew(102, "M 31"),
         sched_log(500, "Job 'M 31' is complete."),
         ev(501, "scheduler.state", state="idle"),
     )
@@ -377,10 +389,12 @@ def test_stopping_and_restarting_the_scheduler_stays_one_session():
         sched_log(220, STOPPED),
         ev(220, "scheduler.state", state="idle"),
         ev(400, "scheduler.state", state="running"),
+        slew(405),
         ev(600, "capture.frame", type="light"),
         ev(3999.99, "capture.state", state="aborted"),
         ev(4000, "scheduler.state", state="idle"),
         ev(5000, "scheduler.state", state="running"),
+        slew(5005),
         ev(5600, "capture.frame", type="light"),
         sched_log(9000, "Job 'IC 410' is complete."),
         ev(9001, "scheduler.state", state="idle"),
@@ -389,11 +403,14 @@ def test_stopping_and_restarting_the_scheduler_stays_one_session():
         ("session.setup", "s1", None, None),
         ("session.started", "s1", "scheduler", None),
     ]
-    assert [r for k, _s, r in runs(out) if k == "run.ended"] == [
-        "scheduler_stopped",
-        "scheduler_stopped",
-        "scheduler_finished",
+    # The first start only slept: no run, so no alerts or digest while nothing happened.
+    assert runs(out) == [
+        ("run.started", "s1", "scheduler"),
+        ("run.ended", "s1", "scheduler_stopped"),
+        ("run.started", "s1", "scheduler"),
+        ("run.ended", "s1", "scheduler_finished"),
     ]
+    assert out[[e.kind for e in out].index("run.started")].ts == EVENING + 405
 
 
 def test_ekos_stopped_by_the_running_scheduler_keeps_the_session():
@@ -403,6 +420,7 @@ def test_ekos_stopped_by_the_running_scheduler_keeps_the_session():
     out = feed(
         m,
         ev(0, "scheduler.state", state="running"),
+        slew(5),
         ev(100, "capture.frame", type="light"),
         sched_log(200, "No pre-shutdown tasks, proceeding to stop Ekos/INDI."),
         ev(201, "indi.state", state="idle"),
@@ -417,7 +435,12 @@ def test_ekos_stopped_by_the_running_scheduler_keeps_the_session():
 
 def test_the_night_ending_ends_the_run_then_the_session():
     m = manager()
-    feed(m, ev(0, "scheduler.state", state="running"), ev(3600, "guide.rms", ra=0.4, dec=0.3))
+    feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        slew(5),
+        ev(3600, "guide.rms", ra=0.4, dec=0.3),
+    )
     out = m.tick(datetime(2026, 11, 17, 12, 0).timestamp())
     assert [(e.kind, e.data["reason"]) for e in out] == [
         ("run.ended", "night_ended"),
@@ -429,11 +452,14 @@ def test_the_night_ending_ends_the_run_then_the_session():
     "events, running, since",
     [
         # Stopped mid-run.
-        ([ev(10, "scheduler.state", state="running")], True, EVENING + 10),
+        ([ev(10, "scheduler.state", state="running"), slew(12)], True, EVENING + 12),
+        # The Scheduler started but is asleep until its job is ready: no run yet.
+        ([ev(10, "scheduler.state", state="running")], False, None),
         # Stopped between runs: the alerts and digest stay off until the next.
         (
             [
                 ev(10, "scheduler.state", state="running"),
+                slew(12),
                 ev(20, "scheduler.state", state="idle"),
             ],
             False,
@@ -450,7 +476,44 @@ def test_resume_knows_whether_a_run_was_in_progress(tmp_path, events, running, s
 
 
 def test_resume_of_a_session_recorded_before_runs_were():
-    # 0.3.2 and before: no run events; an active session was imaging.
-    row = {"id": "s1", "state": "active", "night": "n", "started_at": EVENING}
-    assert SessionManager.run_from(row, []) == EVENING
-    assert SessionManager.run_from({**row, "state": "setup", "started_at": None}, []) is None
+    # 0.3.2 and before: no run events. No run until the next light frame starts one.
+    assert SessionManager.run_from([]) is None
+    m = manager(open_session={"id": "s1", "state": "active", "night": night_of(EVENING)})
+    assert runs(feed(m, ev(0, "capture.frame", type="light"))) == [
+        ("run.started", "s1", "light_frame")
+    ]
+
+
+def test_a_scheduler_that_only_sleeps_or_has_nothing_to_run_makes_no_run():
+    # The Scheduler started: Starting session goes out (the night has begun), but nothing images.
+    m = manager()
+    out = feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        sched_log(2, SLEEPING),
+        sched_log(120, STOPPED),
+        ev(120, "scheduler.state", state="idle"),
+        ev(130, "scheduler.state", state="running"),
+        sched_log(131, "No executable jobs found. Stopping scheduler."),
+        ev(131, "scheduler.state", state="idle"),
+    )
+    assert lifecycle(out) == [("session.started", "s1", "scheduler", None)]
+    assert runs(out) == []
+    # A stage's line isn't a job starting; nor is a slew line with the Scheduler idle.
+    out = feed(m, sched_log(200, "Job 'IC 410' slew is complete."), slew(201))
+    assert runs(out) == []
+
+
+def test_a_job_without_a_slew_step_starts_its_run_on_the_first_light_frame():
+    m = manager()
+    out = feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        ev(300, "capture.frame", type="light"),
+        sched_log(900, "Job 'IC 410' is complete."),
+        ev(901, "scheduler.state", state="idle"),
+    )
+    assert runs(out) == [
+        ("run.started", "s1", "light_frame"),
+        ("run.ended", "s1", "scheduler_finished"),
+    ]
