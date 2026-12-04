@@ -135,6 +135,15 @@ def test_the_service_sends_to_a_notifier_added_while_it_runs(tmp_path):
         async def source(emit):
             emit(ev(clock["t"], "ekos.state", sid=None, state="success"))
             emit(ev(clock["t"], "scheduler.state", sid=None, state="running"))  # alert, no URL
+            emit(
+                ev(
+                    clock["t"],
+                    "ekos.log",
+                    sid=None,
+                    module="Scheduler",
+                    text="Job 'M 31' is slewing to target.",
+                )
+            )
             await emitted.wait()
             clock["t"] += 60
             emit(ev(clock["t"], "scheduler.state", sid=None, state="idle"))  # the summary

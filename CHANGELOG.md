@@ -17,8 +17,10 @@ Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC
   Every Scheduler start made a new session, with its own Starting session: six that night, for
   one night's imaging. A session now lasts from Ekos connecting to Ekos stopping (not while the
   Scheduler is still running: its shutdown can stop Ekos mid-run), and holds one or more
-  *runs*: imaging from the Scheduler starting (or the first light frame) to it stopping (or the
-  sequence completing). Starting session comes once, at the first run. The alerts and the
+  *runs*: imaging from a Scheduler job starting (its slew) or the first light frame, to the
+  Scheduler stopping (or the sequence completing). A Scheduler that only sleeps until its
+  target rises, or has nothing to run, makes no run. Starting session comes once, when the
+  Scheduler starts (or at the first run). The alerts and the
   hourly digest are on during runs only. The summary and Flats reminder come when a run ends
   on its own and cover the session so far, so a second run that finishes the same night sends
   another. A session left open by a shutdown or power cut, tidied up when the service next

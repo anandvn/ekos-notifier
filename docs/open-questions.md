@@ -429,10 +429,30 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
         manager emits two pairs: `session.started`/`session.closed` for the record (the store,
         Starting session once per session) and `run.started`/`run.ended` for imaging (the alert
         rules and digest through `SessionRule`, guiding, the summary and the Flats reminder;
-        `run.ended` says how imaging ended). Travel-rig behaviour; replayed on this night: one
-        session (19:14–04:10), one Starting session (19:57), six runs (four stopped by you, the
-        empty 20:05 one, the one that finished), one summary at 04:00 covering all of them
-        (126 lights, 5 h 50 min), digests only while imaging.
+        `run.ended` says how imaging ended).
+      - **Done: a run starts when a Scheduler job starts, not when the Scheduler does.** The
+        Scheduler reads `running` while it sleeps until a job is ready, so runs (alerts, digest)
+        began at 19:57 with nothing imaging. A run now starts on "Job 'X' is slewing to
+        target." (or the first light frame: a job with no slew step, or no Scheduler), so the
+        slew, focus, plate solve and guiding at a job's start are watched, and the sleep isn't.
+        KStars's log file has "Executing Job" a second earlier, but it isn't on D-Bus; in the
+        stored nights (this one and the VM's), the slew line came at every job start, within
+        about 20 s of the Scheduler starting, and never during a sleep. Starting session stays
+        at the Scheduler's start. A run stays open while the Scheduler sleeps between jobs (not
+        yet seen: two targets, or a job waiting for the next night). Replayed on this night: one
+        session (19:14–04:10), one Starting session (19:57), three runs (20:06 and 22:00
+        stopped by you, 22:26 finished; the two sleeps and the empty 20:05 start made none),
+        one summary at 04:00 (126 lights, 5 h 50 min), digests only while imaging.
+      - [ ] **Next: Ekos failures while the Scheduler runs** (Anand, 2026-12-04: "an important
+        thing for an imager to know: the Scheduler tried to run a job, but something at the
+        equipment level prevented it"). Before a job's slew, the Scheduler's startup (start
+        Ekos and INDI, connect devices, unpark the mount, open the cap) runs with no run in
+        progress, so a failure there is silent: the Scheduler gives up, and we only see it go
+        idle. To find out: what the Scheduler logs when startup fails (Ekos or INDI won't
+        start, a device won't connect, unpark fails, the cap won't open) and when a job fails
+        or is aborted mid-way (slew, focus, plate solve or guiding failing past its retries),
+        from the VM's simulators with devices switched off; then an alert for "the Scheduler
+        couldn't run its job, and why", whether or not a run is in progress.
       - **Then: a setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic
         for every workflow means guessing intent; the two kinds of rig define a night
         differently. A travel rig (set up and torn down nightly, by hand or with the Scheduler):

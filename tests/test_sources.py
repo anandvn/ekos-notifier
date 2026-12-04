@@ -18,6 +18,8 @@ from ekos_notifier.rules import Rules
 from ekos_notifier.sources import Marker, prefer_direct
 from ekos_notifier.stats import SessionStats
 
+SLEW = "Job 'M 31' is slewing to target."  # a Scheduler job starting: its run starts
+
 PPBM, OWM = "Pegasus PPBM", "OpenWeatherMap"
 
 
@@ -62,6 +64,7 @@ def run(events, until):
     pipeline = Pipeline(out.append, rules=Rules(dew=DewRule()))
     pipeline.emit(Event(0, "ekos.state", {"state": "success"}, "ekos"))
     pipeline.emit(Event(0, "scheduler.state", {"state": "running"}, "ekos"))
+    pipeline.emit(Event(0, "ekos.log", {"module": "Scheduler", "text": SLEW}, "ekos"))
     for e in events:
         pipeline.emit(e)
     for t in range(0, until, 30):
