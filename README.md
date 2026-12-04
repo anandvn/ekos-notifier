@@ -42,6 +42,8 @@ your equipment.
 - A phone app to receive alerts, such as Pushover or ntfy (see step 1 below).
 - Optional: PHD2 for guiding (Ekos's own guider works too), and a power box or weather station
   on INDI for the battery, dew and power alerts.
+- Recommended: KStars's **Auto Compute HFR** turned on, so Ekos measures each frame's HFR and
+  stars (see step 3).
 
 ## Install
 
@@ -125,6 +127,11 @@ that it shares the network and D-Bus), the INDI server and the devices it recogn
 (when Ekos guides with it), the clock and the free disk space. Each line is `ok`, `note`,
 `warn` or `FAIL`, and anything that isn't right comes with a `→` line saying what to do. It
 only looks: it sends nothing and changes nothing.
+
+One KStars setting is worth turning on, and `doctor` warns when it's off: **Auto Compute HFR**
+(in KStars, Settings > Configure KStars > FITS). KStars leaves it off, and without it Ekos
+doesn't measure the frames it captures: no HFR or star count reaches Ekos Notifier, so the
+summary and digest show no HFR and the Clouds alert can only watch the guide star.
 
 ### 4. That's it
 
