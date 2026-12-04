@@ -69,6 +69,7 @@ SECTIONS = {
     "Emergency": lambda a: a.priority == "emergency",
     "High": lambda a: a.priority == "high",
     "Normal, sent at once": lambda a: a.priority == "normal" and a.immediate and not a.clears,
+    "Normal, in the digest": lambda a: a.priority == "normal" and not a.immediate and not a.clears,
     "All-clears": lambda a: a.clears is not None,
     "Quiet": lambda a: a.priority == "quiet",
 }

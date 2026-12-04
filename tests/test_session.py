@@ -273,3 +273,67 @@ def test_resume_keeps_when_and_how_ekos_went(tmp_path):
     assert lifecycle(out) == [("session.closed", "s1", "ekos_stopped", "closed")]
     assert out[0].data["ended_at"] == EVENING + 100  # not the restart time
     store.close()
+
+
+# How the Scheduler stopped, from what came just before it went idle (seen live, 2026-12-02).
+
+
+def sched_log(offset, text):
+    return ev(offset, "ekos.log", module="Scheduler", text=text)
+
+
+def scheduler_run(*between):
+    m = manager()
+    return lifecycle(
+        feed(
+            m,
+            ev(0, "scheduler.state", state="running"),
+            sched_log(100, "Job 'IC 410' slew is complete."),  # a stage, not the job
+            sched_log(200, "Job 'IC 410' focusing train 'Primary' is complete."),
+            *between,
+            ev(1000, "scheduler.state", state="idle"),
+        )
+    )[-1][2]
+
+
+def test_your_scheduler_stop_is_told_apart_from_a_finish():
+    assert scheduler_run(ev(999.998, "capture.state", state="aborted")) == "scheduler_stopped"
+    stop_log = "Job 'IC 410' has not been processed upon scheduler stop, marking aborted."
+    assert scheduler_run(sched_log(999.999, stop_log)) == "scheduler_stopped"
+    assert scheduler_run(sched_log(990, "Job 'IC 410' is complete.")) == "scheduler_finished"
+    # Finished, then the shutdown (park, cap) takes a while: still finished.
+    assert (
+        scheduler_run(
+            sched_log(500, "Job 'IC 410' is complete."),
+            ev(999.9, "capture.state", state="aborted"),
+        )
+        == "scheduler_finished"
+    )
+    # A capture abort long before isn't a Stop.
+    assert scheduler_run(ev(900, "capture.state", state="aborted")) == "scheduler_finished"
+
+
+def test_the_scheduler_stopping_with_nothing_to_run():
+    no_jobs = sched_log(999.99, "No executable jobs found. Stopping scheduler.")
+    assert scheduler_run(no_jobs) == "scheduler_no_jobs"
+    # A job that failed, then nothing left to run: not your Stop.
+    assert (
+        scheduler_run(ev(999.98, "capture.state", state="aborted"), no_jobs) == "scheduler_no_jobs"
+    )
+
+
+def test_a_stop_in_one_run_doesnt_leak_into_the_next():
+    m = manager()
+    out = feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        ev(99.99, "capture.state", state="aborted"),
+        ev(100, "scheduler.state", state="idle"),
+        ev(101, "scheduler.state", state="running"),
+        sched_log(500, "Job 'M 31' is complete."),
+        ev(501, "scheduler.state", state="idle"),
+    )
+    assert [r for _k, _s, r, st in lifecycle(out) if st == "closed"] == [
+        "scheduler_stopped",
+        "scheduler_finished",
+    ]

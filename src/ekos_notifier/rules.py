@@ -60,6 +60,7 @@ from ekos_notifier.guiding import RECOVERY, GuidingRule, PoorGuidingRule
 from ekos_notifier.i18n import N_, _, word
 from ekos_notifier.messages import MessageSettings
 from ekos_notifier.power import PowerRule
+from ekos_notifier.session import QUIET_ENDS
 from ekos_notifier.sky import SkyRule
 from ekos_notifier.stats import SessionStats
 from ekos_notifier.weather import WeatherRule
@@ -72,12 +73,11 @@ START_REASONS = {
     "light_frame": N_("the first light frame was saved"),
     "user": N_("you pressed Start"),
 }
-# Session ends that send no summary: you stopped Ekos yourself (seen live: a summary 10 min after
-# your own Stop was noise). A crash ("ekos_lost") still gets one.
-QUIET_ENDS = {"ekos_stopped"}
 END_REASONS = {
     "scheduler_finished": N_("the Scheduler finished"),
     "scheduler_aborted": N_("the Scheduler stopped (aborted)"),
+    "scheduler_stopped": N_("you stopped the Scheduler"),
+    "scheduler_no_jobs": N_("the Scheduler had no job it could run"),
     "sequence_complete": N_("the capture sequence completed"),
     "ekos_stopped": N_("you stopped Ekos"),
     "ekos_lost": N_("Ekos stopped unexpectedly (a crash, or KStars closed)"),
@@ -279,8 +279,14 @@ class Rules:
         elif kind == "session.closed" and d.get("state") != "closed":
             self._stats.pop(sid, None)  # abandoned: nothing to sum up
         elif kind == "session.closed" and d.get("state") == "closed":
-            if d.get("reason") in QUIET_ENDS:
-                # You stopped Ekos yourself: you're at the rig and know. Forget the counts.
+            reason = d.get("reason")
+            idle = reason == "scheduler_no_jobs" and not (
+                self._lights.get(sid) or self._calibration.get(sid)
+            )
+            if reason in QUIET_ENDS or idle:
+                # You stopped Ekos or the Scheduler yourself: you're at the rig and know. Or the
+                # Scheduler found nothing to run and stopped at once (seen live: a "0 min"
+                # summary). Forget the counts.
                 self._started.pop(sid, None)
                 self._lights.pop(sid, None)
                 self._calibration.pop(sid, None)

@@ -189,6 +189,20 @@ def test_kstars_native_and_flatpak(tmp_path):
     assert statuses(doctor.check_kstars(lambda: [native, good])) == [WARN, OK, OK]
 
 
+def test_kstars_not_measuring_frames_is_flagged(tmp_path):
+    # Seen live: Auto Compute HFR is off by default, so every frame came with HFR -1.
+    root = tmp_path / "root"
+    (root / "home" / ".config").mkdir(parents=True)
+    rc = root / "home" / ".config" / "kstarsrc"
+    k = KStarsProcess(10, {"HOME": "/home", "XDG_CONFIG_HOME": "/home/.config"}, root)
+    rc.write_text("[Ekos]\nprofile=Rig\n")
+    (check,) = doctor.check_hfr(k)
+    assert check.status == WARN and "Auto Compute HFR" in check.text + check.fix
+    rc.write_text("[FITSViewer]\nAutoHFR=true\n")
+    assert doctor.check_hfr(k) == []
+    assert doctor.check_hfr(KStarsProcess(10, {}, tmp_path / "nothing")) == []  # unreadable
+
+
 def test_a_flatpak_without_network_or_home(tmp_path):
     k = flatpak(tmp_path, "[Context]\nshared=ipc;\nsockets=session-bus;\nfilesystems=~/.indi;\n")
     checks = doctor.check_kstars(lambda: [k])

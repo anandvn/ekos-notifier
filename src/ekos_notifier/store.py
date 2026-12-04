@@ -121,6 +121,7 @@ MIGRATIONS = [
 CAMERA_IN_LOG = re.compile(r"^\[([^\]]+)\] ")
 # A frame's guide RMS is the last guide.rms seen at most this many seconds before it.
 GUIDE_RMS_MAX_AGE = 30.0
+GUIDING_ENDED = {"idle", "aborted", "disconnected"}
 
 
 def default_path() -> Path:
@@ -211,6 +212,8 @@ class Store:
                     (event.ts, "guide.rms", total),
                 ],
             )
+        elif event.kind == "guide.state" and d.get("state") in GUIDING_ENDED:
+            self._guide_rms = None  # stopped guiding: the last RMS belongs to no later frame
         elif event.kind == "metric":
             self.db.execute(
                 "INSERT INTO samples (ts, metric, value, source) VALUES (?, ?, ?, ?)",
@@ -228,7 +231,9 @@ class Store:
                 self._camera = m.group(1)  # "[CCD Simulator] Capturing…": Capture's camera
         elif event.kind == "capture.frame":
             rms = None
-            if self._guide_rms and 0 <= event.ts - self._guide_rms[0] <= GUIDE_RMS_MAX_AGE:
+            # Lights only: flats taken just after the lights got the night's last RMS (seen live).
+            fresh = self._guide_rms and 0 <= event.ts - self._guide_rms[0] <= GUIDE_RMS_MAX_AGE
+            if fresh and d.get("type") == "light":
                 rms = self._guide_rms[1]
             self.db.execute(
                 "INSERT INTO frames (event_id, session_id, ts, type, filter, exposure, hfr,"

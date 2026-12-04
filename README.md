@@ -397,6 +397,8 @@ itself and says what to do.
 | No alerts, and the log says "Running with recording only" | The config had a mistake when the service started. The night is still recorded; fix the file (`ekos-notifier config check`) and alerts resume by themselves. |
 | The service stopped and the log says the database "has schema N" | It was written by a newer Ekos Notifier (you went back a version). Install the newer version again; the service won't keep retrying until then. |
 | It stops when you log out | Run `loginctl enable-linger` once, so your user services keep running (and start at boot). |
+| No HFR in the summary or digest | KStars measures frames only with **Auto Compute HFR** on, and it's off by default: in KStars, Settings > Configure KStars > FITS, tick it. `doctor` checks. Until then Ekos reports no HFR or star count, so the Clouds alert can only watch the guide star. |
+| The log stops at the last boot | Some systems keep the journal in memory only (a StellarMate rig did), so a reboot loses it. Save it before rebooting: `journalctl --user -u ekos-notifier --since yesterday > ekos-notifier.log`. The night itself is safe in the database either way. |
 | No battery, dew or power alerts | Check what it recognised: `journalctl --user -u ekos-notifier \| grep "INDI recognised"` lists each device and what it reads ("Power Box (battery voltage, current, outputs)"). Not listed? See [Power boxes and weather stations](#power-boxes-and-weather-stations). |
 
 Still stuck? [Open an issue](https://github.com/anandvn/ekos-notifier/issues) with what you ran,

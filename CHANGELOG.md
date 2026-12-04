@@ -5,6 +5,36 @@ Semantic Versioning.
 
 ## Unreleased
 
+Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC 410).
+
+- **Fixed: your own Scheduler Stop sent a summary "because the Scheduler finished".** Stopping
+  the Scheduler yourself, or a Scheduler that starts and stops a second later with nothing it
+  can run, closed the session with a Session summary (and sometimes a Flats reminder), as if
+  the night were done: five times that night. Ekos Notifier now tells the three apart from what
+  Ekos logs just before: when you stop it, the session is recorded but no summary or Flats
+  reminder is sent (as when you stop Ekos); when it had nothing to run and captured nothing,
+  nothing is sent; when it finishes, the summary is sent as before.
+- **Changed: OpenWeatherMap's forecast is worded, and its warning level goes in the digest.**
+  "Weather alert: OpenWeatherMap reports, past its limits: Weather 1" came four times in a
+  clear night: the driver's forecast is a level (0, 1 or 2), and it raises its alert light at
+  1. The forecast is now named as one ("forecast: alert (2)"), and a regional forecast at 1 is
+  a Normal **Regional forecast: warning** in the hourly digest instead of a High alert. At 2,
+  or from a weather station at the rig, it's a Weather alert as before.
+- **New: `doctor` says when KStars isn't measuring frames.** Every frame had no HFR or star
+  count, so summaries showed no median HFR: KStars only measures them with **Auto Compute
+  HFR** on (Settings > Configure KStars > FITS), and it's off by default. `doctor` now warns
+  and says where to turn it on. Ekos Notifier still never changes KStars's settings.
+- **Fixed: flats got the night's last guide RMS.** Flats taken right after the lights were
+  stored with the last guiding figure (1.3″). Only lights get a guide RMS now, and none after
+  guiding stops.
+- **Fixed: a focuser with no temperature probe read 0.0 °C.** A FocusLynx's second channel
+  and the focuser simulator report 0.0 once at connect; like the weather drivers' start-up
+  zeros (0.3.2), that's no longer counted as a reading.
+- **Fixed: a dropped alert didn't say why.** An alert not delivered within 2 minutes was
+  recorded as just "not delivered", and the journal with the reason didn't survive the
+  rig's next reboot. The last delivery error is now kept with it.
+- **Docs:** troubleshooting for the missing HFR, and for a journal that's lost at reboot.
+
 ## 0.3.2 — 2026-11-22
 
 More from field testing: a Weather alert from any INDI weather device, the rig's own sensors

@@ -186,3 +186,54 @@ def test_a_live_rain_shower_on_the_weather_simulator():
     assert "Weather Simulator reports, past its limits: Precip (mm) 5." in alerts[0].data["body"]
     assert "regional" not in alerts[0].data["body"]  # a station, not OpenWeatherMap
     assert alerts[1].ts - alerts[0].ts >= 600
+
+
+def forecast(state, level):
+    return {"WEATHER_FORECAST": (state, "Weather", level)}
+
+
+def test_a_regional_forecast_at_1_is_a_digest_notice_and_at_2_an_alert():
+    # Seen live (2026-12-02): OpenWeatherMap's light goes to Alert at 1 as well as 2, and its
+    # forecast went 0 → 1 → 0 four times in a clear night, each a High "Weather 1" alert.
+    events = [
+        device(0, OWM, "indi_openweathermap_weather"),
+        status(10, OWM, **forecast("ok", 0)),
+        status(60, OWM, **forecast("alert", 1)),
+        status(300, OWM, **forecast("ok", 0)),
+        status(400, OWM, **forecast("alert", 1)),  # back within 10 min: not again
+        status(600, OWM, **forecast("alert", 2)),
+        status(900, OWM, **forecast("alert", 1)),  # at 2 for 5 min: not clear, not again
+    ]
+    alerts = run(events, 1600)
+    got = [(a.data["rule"], a.data["priority"], a.data["immediate"]) for a in alerts]
+    assert got == [
+        ("weather_forecast", "normal", False),  # in the digest
+        ("weather_alert", "high", False),
+        ("weather_ok", "normal", True),
+    ]
+    notice, alert, _ok = alerts
+    assert notice.data["title"] == "Regional forecast: warning"
+    assert (
+        "OpenWeatherMap's forecast for the area: warning (1; 2 is an alert)."
+        in (notice.data["body"])
+    )
+    assert "OpenWeatherMap reports, past its limits: forecast: alert (2)." in alert.data["body"]
+
+
+def test_the_forecast_notice_comes_again_after_ten_clear_minutes():
+    events = [
+        device(0, OWM, "indi_openweathermap_weather"),
+        status(10, OWM, **forecast("alert", 1)),
+        status(100, OWM, **forecast("ok", 0)),
+        status(800, OWM, **forecast("ok", 0)),
+        status(900, OWM, **forecast("alert", 1)),
+    ]
+    assert [a.data["rule"] for a in run(events, 1000)] == ["weather_forecast"] * 2
+
+
+def test_a_forecast_at_1_from_a_station_at_the_rig_is_still_an_alert():
+    # Only a regional source is played down: a device at the rig in Alert means it.
+    events = [device(0, AAG, "indi_aagcloudwatcher_ng"), status(10, AAG, **forecast("alert", 1))]
+    (alert,) = run(events, 300)
+    assert alert.data["rule"] == "weather_alert"
+    assert "forecast: warning (1)" in alert.data["body"]

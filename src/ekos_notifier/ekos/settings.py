@@ -198,6 +198,17 @@ def guide_deviation_limit(proc: Path = Path("/proc"), uid: int | None = None) ->
     return values.pop() if len(values) == 1 else None
 
 
+def auto_hfr(k: KStarsProcess) -> bool | None:
+    """Whether KStars measures HFR and stars in each captured frame (``kstarsrc`` ``[FITSViewer]
+    AutoHFR``, "Auto Compute HFR" in its FITS settings; off by default per kstars.kcfg). Without
+    it Capture reports HFR -1 and 0 stars for every frame (seen live on a rig and on the
+    simulators, KStars 3.8.5 and 3.8.6). None if the file can't be read."""
+    rc = read_kstarsrc(k, ("FITSViewer",))
+    if rc is None:
+        return None
+    return rc["FITSViewer"].get("AutoHFR", "false").strip().lower() == "true"
+
+
 INDI_HOST = "localhost"
 INDI_PORT = 7624
 

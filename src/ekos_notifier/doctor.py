@@ -466,6 +466,7 @@ def check_kstars(processes: Callable[[], list] | None = None) -> list[Check]:
                 _("close all but one"),
             )
         )
+    out += check_hfr(procs[0])
     for k in procs:
         try:
             info = parse_kconfig((k.root / ".flatpak-info").read_text(errors="replace"))
@@ -515,6 +516,25 @@ def check_kstars(processes: Callable[[], list] | None = None) -> list[Check]:
                 )
             )
     return out
+
+
+def check_hfr(k) -> list[Check]:
+    """KStars measures frames only with Auto Compute HFR on: HFR in summaries, and the Clouds
+    alert's frame check, need it."""
+    from ekos_notifier.ekos.settings import auto_hfr
+
+    if auto_hfr(k) is not False:
+        return []
+    return [
+        Check(
+            WARN,
+            _(
+                "KStars doesn't measure captured frames (Auto Compute HFR is off): summaries "
+                "and digests show no HFR, and the Clouds alert can only watch the guide star"
+            ),
+            _("in KStars, Settings > Configure KStars > FITS, tick Auto Compute HFR"),
+        )
+    ]
 
 
 def check_numbers(k) -> list[Check]:

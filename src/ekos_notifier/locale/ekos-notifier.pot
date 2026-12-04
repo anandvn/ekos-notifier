@@ -317,7 +317,7 @@ msgstr ""
 msgid "Config error: {exc}"
 msgstr ""
 
-#: ekos_notifier/cli.py
+#: ekos_notifier/cli.py ekos_notifier/weather.py
 msgid "alert"
 msgstr ""
 
@@ -1355,6 +1355,14 @@ msgid "the KStars Flatpak can't see your home folder: Disk low may check the wro
 msgstr ""
 
 #: ekos_notifier/doctor.py
+msgid "KStars doesn't measure captured frames (Auto Compute HFR is off): summaries and digests show no HFR, and the Clouds alert can only watch the guide star"
+msgstr ""
+
+#: ekos_notifier/doctor.py
+msgid "in KStars, Settings > Configure KStars > FITS, tick Auto Compute HFR"
+msgstr ""
+
+#: ekos_notifier/doctor.py
 #, python-brace-format
 msgid "KStars writes numbers in '{name}', which this computer doesn't have: exposure times and other localized numbers in Ekos's log are left unread"
 msgstr ""
@@ -2146,6 +2154,10 @@ msgid "Weather back within its limits"
 msgstr ""
 
 #: ekos_notifier/messages.py
+msgid "Regional forecast (OpenWeatherMap) at warning"
+msgstr ""
+
+#: ekos_notifier/messages.py
 msgid "Ekos will flip soon (in the digest)"
 msgstr ""
 
@@ -2321,6 +2333,14 @@ msgstr ""
 
 #: ekos_notifier/rules.py
 msgid "the Scheduler stopped (aborted)"
+msgstr ""
+
+#: ekos_notifier/rules.py
+msgid "you stopped the Scheduler"
+msgstr ""
+
+#: ekos_notifier/rules.py
+msgid "the Scheduler had no job it could run"
 msgstr ""
 
 #: ekos_notifier/rules.py
@@ -2697,6 +2717,14 @@ msgid "systemctl --user {command} failed: {detail}"
 msgstr ""
 
 #: ekos_notifier/weather.py
+msgid "clear"
+msgstr ""
+
+#: ekos_notifier/weather.py
+msgid "warning"
+msgstr ""
+
+#: ekos_notifier/weather.py
 #, python-brace-format
 msgid "The weather has been within its limits for {duration}."
 msgstr ""
@@ -2727,11 +2755,29 @@ msgstr ""
 
 #: ekos_notifier/weather.py
 #, python-brace-format
-msgid "{device} reports, past its limits: {readings}."
+msgid "forecast: {level} ({value})"
+msgstr ""
+
+#: ekos_notifier/weather.py
+#, python-brace-format
+msgid "{device}'s forecast for the area: warning (1; 2 is an alert)."
 msgstr ""
 
 #: ekos_notifier/weather.py
 msgid "That's regional weather from the internet, not measured at the rig."
+msgstr ""
+
+#: ekos_notifier/weather.py
+msgid "Ekos reads it as a weather alert: a Scheduler set to park on bad weather will park."
+msgstr ""
+
+#: ekos_notifier/weather.py
+msgid "Regional forecast: warning"
+msgstr ""
+
+#: ekos_notifier/weather.py
+#, python-brace-format
+msgid "{device} reports, past its limits: {readings}."
 msgstr ""
 
 #: ekos_notifier/weather.py
