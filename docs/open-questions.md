@@ -391,37 +391,33 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       you and nothing to run apart (design, "Closed"); replayed from the stored night, only the
       04:00 session sends a summary. A Starting session still goes out for the 20:05 kind (next
       item).
-- [ ] **What a session is, over a night (under discussion, 2026-12-04).** At 19:57 the
+- [x] **What a session is, over a night (decided and built, 2026-12-04).** At 19:57 the
       Scheduler started and slept until 20:17 for IC 410 to rise (its status reads `running`
       while it sleeps; only its log says "Sleeping until observation job IC 410 is ready at
       …"). The session and its Starting session began at 19:57, and each Stop and restart of
-      the Scheduler made a new session: six that night. The design contradicts itself here: "one
+      the Scheduler made a new session: six that night. The design contradicted itself here: "one
       session = one night" (`CLAUDE.md`, design "Workflow") against "a later run the same night
-      starts a new session" (design, "Closed"), which the code follows. Whether a Stop means
-      "back in a minute" or "packing up" can't be known, so the session should follow what can
-      be observed. Agreed so far (Anand):
+      starts a new session" (design, "Closed"), which the code followed. Whether a Stop means
+      "back in a minute" or "packing up" can't be known, so the session follows what can be
+      observed. Decided (Anand), for a rig set up and torn down each night:
       - **Starting session stays at the Scheduler's start**, even when it then sleeps: it marks
         the start of the night for the user. Once per session.
       - **The summary follows imaging ending without you**, not the session record closing: the
         Scheduler finishing its jobs, a manual sequence completing, or KStars crashing; not your
         own Stop of the Scheduler or Ekos (you're at the rig). The summary you want is the one
         waiting when you wake up, before you tear down.
-      - **Done: a summary can come more than once a night**, when a new Scheduler run (or
+      - **A summary can come more than once a night**, when a new Scheduler run (or
         sequence) starts after one ended on its own. Each covers the session so far.
-      - **Done: a session tidied up on a later night sends no summary.** A session left open
+      - **A session tidied up on a later night sends no summary.** A session left open
         (the rig shut down or lost power before it closed) is closed at the next start as
         `night_ended`, at its last activity; that sent a summary the next evening (the
         late-alert limit doesn't apply, since the summary was raised at the tidy-up). It closes
         quietly now.
-      - **Done for a travel rig: the session record from Ekos starting to Ekos stopping**, an Ekos
-        stop ending it only when the Scheduler isn't still running (its shutdown can stop Ekos
-        mid-run); the existing 10-minute grace and the noon close stay. Fits the rig set up and
-        torn down each night (manual or Scheduler-driven); a permanent observatory (KStars up
-        for weeks, the Scheduler running Ekos) is next to discuss. Gaps found so far: shutting
-        the computer down within the grace leaves the session open (tidied at the next start);
-        a Scheduler shutdown that parks without stopping Ekos leaves the record open until
-        you stop Ekos or noon.
-      - **Done: split the night's record from the imaging run.** `session.started` and
+      - **The session record runs from Ekos starting to Ekos stopping**, an Ekos stop ending it
+        only when the Scheduler isn't still running (its shutdown can stop Ekos mid-run); the
+        existing 10-minute grace and the noon close stay. Fits the rig set up and torn down each
+        night, by hand or with the Scheduler. A permanent observatory is a separate item below.
+      - **The night's record is split from the imaging run.** `session.started` and
         `session.closed` meant both "the night in the database" and "imaging in progress", which
         turns the alerts and the hourly digest on and off and sends the summary. With a session
         lasting the night, those part: the digest and session alerts would run on after the
@@ -430,7 +426,7 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
         Starting session once per session) and `run.started`/`run.ended` for imaging (the alert
         rules and digest through `SessionRule`, guiding, the summary and the Flats reminder;
         `run.ended` says how imaging ended).
-      - **Done: a run starts when a Scheduler job starts, not when the Scheduler does.** The
+      - **A run starts when a Scheduler job starts, not when the Scheduler does.** The
         Scheduler reads `running` while it sleeps until a job is ready, so runs (alerts, digest)
         began at 19:57 with nothing imaging. A run now starts on "Job 'X' is slewing to
         target." (or the first light frame: a job with no slew step, or no Scheduler), so the
@@ -443,29 +439,34 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
         session (19:14–04:10), one Starting session (19:57), three runs (20:06 and 22:00
         stopped by you, 22:26 finished; the two sleeps and the empty 20:05 start made none),
         one summary at 04:00 (126 lights, 5 h 50 min), digests only while imaging.
-      - [ ] **Next: Ekos failures while the Scheduler runs** (Anand, 2026-12-04: "an important
-        thing for an imager to know: the Scheduler tried to run a job, but something at the
-        equipment level prevented it"). Before a job's slew, the Scheduler's startup (start
-        Ekos and INDI, connect devices, unpark the mount, open the cap) runs with no run in
-        progress, so a failure there is silent: the Scheduler gives up, and we only see it go
-        idle. To find out: what the Scheduler logs when startup fails (Ekos or INDI won't
-        start, a device won't connect, unpark fails, the cap won't open) and when a job fails
-        or is aborted mid-way (slew, focus, plate solve or guiding failing past its retries),
-        from the VM's simulators with devices switched off; then an alert for "the Scheduler
-        couldn't run its job, and why", whether or not a run is in progress.
-      - **Then: a setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic
-        for every workflow means guessing intent; the two kinds of rig define a night
-        differently. A travel rig (set up and torn down nightly, by hand or with the Scheduler):
-        the night is Ekos starting to Ekos stopping. A permanent observatory (KStars up for
-        weeks, the Scheduler starting and stopping Ekos): the night runs from the Scheduler's
-        evening startup to its dawn shutdown, and the summary comes every morning, whether the
-        Scheduler finished, the weather stopped it, or it sleeps until the next night. After the
-        split, the setting picks one of two policies inside the session manager and nothing
-        else changes; asked in setup (default `travel`), and `doctor` flags a "travel" rig whose
-        Scheduler runs through the day. The permanent policy waits for a recording of one (the
-        VM's simulators with a two-night schedule and pre-emptive shutdown, or a real
-        observatory's logs): whether the Scheduler's shutdown stops Ekos, what it reads while it
-        sleeps through the day, and what it logs at shutdown and on waking.
+- [ ] **Ekos failures while the Scheduler runs (next).** Anand, 2026-12-04: "an important
+      thing for an imager to know: the Scheduler tried to run a job, but something at the
+      equipment level prevented it". Before a job's slew, the Scheduler's startup (start Ekos
+      and INDI, connect devices, unpark the mount, open the cap) runs with no run in progress,
+      so a failure there is silent: the Scheduler gives up, and we only see it go idle. To find
+      out: what the Scheduler logs when startup fails (Ekos or INDI won't start, a device won't
+      connect, unpark fails, the cap won't open) and when a job fails or is aborted mid-way
+      (slew, focus, plate solve or guiding failing past its retries), from the VM's simulators
+      with devices switched off; then an alert for "the Scheduler couldn't run its job, and
+      why", whether or not a run is in progress.
+- [ ] **A setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic for
+      every workflow means guessing intent; the two kinds of rig define a night differently. A
+      travel rig (set up and torn down nightly, by hand or with the Scheduler): the night is
+      Ekos starting to Ekos stopping, as built above. A permanent observatory (KStars up for
+      weeks, the Scheduler starting and stopping Ekos): the night runs from the Scheduler's
+      evening startup to its dawn shutdown, and the summary comes every morning, whether the
+      Scheduler finished, the weather stopped it, or it sleeps until the next night. With the
+      record and runs split, the setting picks one of two policies inside the session manager
+      and nothing else changes; asked in setup (default `travel`), and `doctor` flags a
+      "travel" rig whose Scheduler runs through the day. Waits for a recording of one (the
+      VM's simulators with a two-night schedule and pre-emptive shutdown, or a real
+      observatory's logs): whether the Scheduler's shutdown stops Ekos, what it reads while it
+      sleeps through the day, and what it logs at shutdown and on waking. Whether it comes
+      before 1.0 depends on whether permanent observatories are a 1.0 audience.
+- [ ] **Travel-rig gaps (low).** Shutting the computer down within the 10-minute grace leaves
+      the session open; it's closed quietly at the next start. A Scheduler shutdown that parks
+      without stopping Ekos leaves the session open until you stop Ekos or noon. Harmless now
+      that tidy-ups send nothing; the cost is a session closed late.
 - [x] **OpenWeatherMap's forecast at 1 was a High alert, four times in a clear night.** Its
       `WEATHER_FORECAST` light goes to Alert at 1 and at 2 (seen in the stored `weather.status`
       events), so 0 → 1 → 0 sent Weather alert / Weather OK pairs worded "Weather 1".
