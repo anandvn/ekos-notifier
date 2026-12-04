@@ -19,6 +19,10 @@ and 100+ more via [Apprise](https://github.com/caronc/apprise/wiki)) and degrade
 power box, no weather station, no internet — no problem. It **only watches**: it never controls
 your equipment.
 
+<img width="301" height="654" alt="Session Start" src="https://github.com/user-attachments/assets/3652b622-a8b6-4d23-91f7-165f2de8a477" />
+<img width="301" height="654" alt="Notifications" src="https://github.com/user-attachments/assets/8114d98b-2644-4383-b569-4c8b6767041b" />
+<img width="301" height="654" alt="Session Summaries" src="https://github.com/user-attachments/assets/8e7ffaba-7b88-4ed9-a58d-4d49e9c5d95a" />
+
 > **Status: pre-alpha, heading for field testing.** It runs and alerts today, but hasn't had a
 > season on real rigs yet, and settings may change before 1.0. After 1.0: a web dashboard, and
 > carrying each night's data home. See
