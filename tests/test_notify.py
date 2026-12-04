@@ -169,6 +169,7 @@ def test_undelivered_alerts_are_dropped_not_sent_late(db):
     assert send.sent == []
     status, error = s.db.execute("SELECT status, last_error FROM outbox").fetchone()
     assert status == "dropped" and "within 10 min" in error
+    assert "last error: network unreachable" in error  # why, after the journal is gone
     assert [e.data["title"] for e in s.events_after(kinds=["alert"])][
         -1
     ] == "mount"  # still recorded

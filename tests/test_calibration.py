@@ -95,3 +95,9 @@ def test_resume_remembers_what_was_reminded():
     sent = ev(0, "alert", rule="flats_reminder", filters=["Ha"])
     rule.resume("s1", [sent])
     assert run(rule, [frame(10, "light", "Ha"), closed(100)]) == []
+
+
+def test_no_flats_reminder_when_you_stopped_the_scheduler():
+    assert (
+        run(CalibrationRule(), [frame(10, "light", "Ha"), closed(100, "scheduler_stopped")]) == []
+    )

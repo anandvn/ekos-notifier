@@ -177,3 +177,23 @@ def test_starting_session_comes_first():
     out = r.handle(ev(1, "session.started", night="n", reason="light_frame"))
     titles = [a.data["title"] for a in out if a.kind == "alert"]
     assert titles[0] == "Starting session" and "Twilight coming" in titles
+
+
+def test_no_summary_when_you_stopped_the_scheduler_or_it_had_nothing_to_run():
+    # Seen live (2026-12-02): four Stops and a Scheduler that stopped a second after starting
+    # each sent a summary, "because the Scheduler finished".
+    def closed(reason, lights=1):
+        r = Rules()
+        r.handle(ev(0, "session.started", night="n", reason="scheduler"))
+        for i in range(lights):
+            r.handle(ev(60 + i, "capture.frame", type="light", filter="Ha", exposure=60.0))
+        out = r.handle(ev(900, "session.closed", night="n", state="closed", reason=reason))
+        return [
+            a.data["rule"] for a in out if a.kind == "alert" and a.data["rule"] != "flats_reminder"
+        ]
+
+    assert closed("scheduler_stopped") == []
+    assert closed("scheduler_no_jobs", lights=0) == []
+    # It ran out of runnable jobs after imaging: that's the end of a run, summed up.
+    assert closed("scheduler_no_jobs") == ["session_summary"]
+    assert closed("scheduler_finished") == ["session_summary"]

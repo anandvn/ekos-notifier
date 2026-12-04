@@ -101,6 +101,8 @@ ALERTS: dict[str, Alert] = {
     "power_output_back": A("normal", True, N_("A power box output is back"), "power_output_off"),
     "disk_ok": A("normal", True, N_("Disk space back over the limit"), "disk_low"),
     "weather_ok": A("normal", True, N_("Weather back within its limits"), "weather_alert"),
+    # Normal, in the digest
+    "weather_forecast": A("normal", False, N_("Regional forecast (OpenWeatherMap) at warning")),
     # Quiet
     "meridian_flip_soon": A("quiet", False, N_("Ekos will flip soon (in the digest)")),
     "digest": A("quiet", True, N_("The hourly digest (its Attention form is Normal)")),

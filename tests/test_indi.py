@@ -481,3 +481,44 @@ def test_indi_dump_removes_credentials():
     assert "0123456789abcdef" not in text and "hunter2" not in text
     assert "Camera" in text and "2.0.4" in text  # what a preset needs stays
     assert text.count("(removed)") == 2
+
+
+def test_a_focuser_without_a_probe_reports_no_temperature():
+    # Seen live (2026-12-02): a FocusLynx's second channel (no probe) and the simulator report
+    # exactly 0.0 at connect. A focuser's 0.0 counts only after it has reported something else.
+    def temps(*values):
+        decoder = IndiDecoder(load_builtin())
+        out = feed(
+            decoder,
+            connection("FocusLynx F2", True),
+            driver("FocusLynx F2", "indi_lynx_focus", 8),
+            numbers("FocusLynx F2", "FOCUS_TEMPERATURE", "def", TEMPERATURE=values[0]),
+            *(numbers("FocusLynx F2", "FOCUS_TEMPERATURE", TEMPERATURE=v) for v in values[1:]),
+            step=HEARTBEAT + 1,
+        )
+        return [
+            e.data["value"]
+            for e in out
+            if e.kind == "metric" and e.data["metric"] == "focuser.temperature"
+        ]
+
+    assert temps(0.0, 0.0) == []
+    assert temps(0.0, 3.5, 0.0) == [3.5, 0.0]  # a real 0 °C after a reading
+
+
+def test_flats_get_no_guide_rms_and_stopping_guiding_forgets_it(tmp_path):
+    # Seen live: flats taken just after the lights carried the last guide RMS (1.3″).
+    s = Store(tmp_path / "tc.db")
+    s.append(
+        [
+            Event(1.0, "guide.rms", {"ra": 0.3, "dec": 0.4}),
+            Event(2.0, "capture.frame", {"type": "light", "filter": "Ha", "exposure": 1.0}),
+            Event(3.0, "capture.frame", {"type": "flat", "filter": "Ha", "exposure": 1.0}),
+            Event(4.0, "guide.rms", {"ra": 0.3, "dec": 0.4}),
+            Event(5.0, "guide.state", {"state": "aborted"}),
+            Event(6.0, "capture.frame", {"type": "light", "filter": "Ha", "exposure": 1.0}),
+        ]
+    )
+    rows = [tuple(r) for r in s.db.execute("SELECT type, guide_rms FROM frames ORDER BY ts")]
+    assert rows == [("light", 0.5), ("flat", None), ("light", None)]
+    s.close()

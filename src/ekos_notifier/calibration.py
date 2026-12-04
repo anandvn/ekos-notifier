@@ -3,7 +3,7 @@
 - **Flats reminder** (Normal, sent with the session summary): when a session that imaged ends,
   the filters that have lights tonight but no flats tonight. Flats taken by the sequence itself, or
   in an earlier session of the same night, count; each filter is reminded once per night. Not when
-  the user stopped Ekos (they're at the rig), the same as the summary.
+  the user stopped Ekos or the Scheduler (they're at the rig), the same as the summary.
 - **Darks reminder** (off by default; turn it on in ``messages:``): when a dark job starts (the
   Ekos adapter reads the active job's frame type as Capture starts, ``capture.job``), a reminder
   to cover the telescope. Once per night, session or not: darks don't start a session.
@@ -19,9 +19,7 @@ from collections.abc import Iterable
 from ekos_notifier.alerts import SessionRule, make_alert
 from ekos_notifier.events import Event
 from ekos_notifier.i18n import _
-from ekos_notifier.session import night_of
-
-QUIET_ENDS = {"ekos_stopped"}  # as for the summary: you stopped Ekos yourself
+from ekos_notifier.session import QUIET_ENDS, night_of
 
 
 class CalibrationRule(SessionRule):

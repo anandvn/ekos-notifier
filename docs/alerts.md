@@ -68,17 +68,17 @@ frame, until the run ends). The exceptions are marked *any time*.
 | Power output off | `power_output_off` | high | A power box output that was powering something switches off. Not when Ekos is shutting down (boxes can switch off on disconnect). | — |
 | No current on an output | `power_output_dead` | high | An output stays on but stops drawing current for 30 seconds: a fuse, a cable, or the device. Boxes that report per-output current only. | — |
 | Disk low | `disk_low` | high | Under 10 GB free where Ekos saves frames (previews saved to `/tmp`, like the StellarMate app's focusing shots, don't count). Says how many more frames fit and for how long. | `alerts: disk_low_gb` (0: off) |
-| Weather alert | `weather_alert` | high | A weather device on INDI goes to Alert: a reading past the limits set in its driver (rain, wind, clouds, forecast…), the same signal Ekos's Scheduler can park the mount on. Names the readings and their values. A weather station at the rig counts over regional weather such as OpenWeatherMap, which the message calls regional. *Any time.* | the limits in the weather driver's settings in Ekos |
+| Weather alert | `weather_alert` | high | A weather device on INDI goes to Alert: a reading past the limits set in its driver (rain, wind, clouds, forecast…), the same signal Ekos's Scheduler can park the mount on. Names the readings and their values (the forecast as a level: "forecast: alert (2)"). A weather station at the rig counts over regional weather such as OpenWeatherMap, which the message calls regional. OpenWeatherMap's forecast at warning level (1) is a Regional forecast notice instead. *Any time.* | the limits in the weather driver's settings in Ekos |
 
 ## Normal, sent at once
 
 | Alert | Name | Default | When | Tune |
 | --- | --- | --- | --- | --- |
 | Starting session | `session_started` | normal | A session starts. With pre-flight checks: battery, disk space, dew margin, camera temperature, each warning first. | — |
-| Session summary | `session_summary` | normal | The run ends (the Scheduler stops, or a sequence completes): frames per filter, integration, median HFR and guide RMS, temperature range, lowest battery, the problems raised, and whether the mount is parked. Not sent when you stopped Ekos yourself. | — |
+| Session summary | `session_summary` | normal | The run ends (the Scheduler stops, or a sequence completes): frames per filter, integration, median HFR (when KStars's Auto Compute HFR is on: `doctor` checks) and guide RMS, temperature range, lowest battery, the problems raised, and whether the mount is parked. Not sent when you stopped Ekos or the Scheduler yourself, nor when the Scheduler stopped at once with nothing it could run. | — |
 | Twilight coming | `twilight_coming` | normal | 45 minutes before astronomical dawn, at the site in KStars's location. | `alerts: twilight_warning_minutes` |
 | Target low | `target_low` | normal | 30 minutes before the target sinks below Ekos's altitude limit (the Mount module's, else the Scheduler's, else 10°). | `alerts: target_low_warning_minutes` |
-| Flats reminder | `flats_reminder` | normal | With the summary: filters with lights tonight but no flats tonight. Once per filter per night. | — |
+| Flats reminder | `flats_reminder` | normal | With the summary: filters with lights tonight but no flats tonight. Once per filter per night. Not sent when you stopped Ekos or the Scheduler yourself. | — |
 | Darks starting | `darks_reminder` | off | A dark job starts: "cover the telescope". Once per night. *Any time.* Off unless you turn it on. | `messages: darks_reminder: normal` |
 
 ## All-clears
@@ -100,6 +100,12 @@ Each follows its problem's setting when that's `off` or `digest`.
 | Power output back | `power_output_back` | normal | The output is on and drawing current again. |
 | Disk space OK | `disk_ok` | normal | 1 GB over the limit again. |
 | Weather OK | `weather_ok` | normal | The weather has stayed out of Alert for 10 minutes, after Weather alert. |
+
+## Normal, in the digest
+
+| Alert | Name | Default | When | Tune |
+| --- | --- | --- | --- | --- |
+| Regional forecast: warning | `weather_forecast` | digest | A regional source's forecast (OpenWeatherMap) goes to warning level, 1 on its 0–2 scale. Its driver turns its light to Alert at 1, which Ekos's Scheduler can park on, but a regional forecast at 1 isn't worth waking you for (seen live: four in one clear night). Once, until the forecast has been back at 0 for 10 minutes. At 2 it's a Weather alert. | the forecast limits in the driver's settings in Ekos |
 
 ## Quiet
 

@@ -11,21 +11,34 @@ date, the rig, the KStars and Ekos Notifier versions, and keep `journalctl --use
 ekos-notifier` and the alerts that arrived; a recording (`tools/record_night.py`) makes a
 problem replayable.
 
-- [ ] Install on a stock StellarMate image with `curl … | sh`; `doctor` all ok (the install item
-      below).
-- [ ] The service sees KStars's session bus after a reboot and login (and on Astroberry, the
-      session-bus item below).
+- [x] Install on a stock StellarMate image with `curl … | sh`; `doctor` all ok (the install item
+      below). **Done (Anand's rig, by 2026-12-02):** installed with `curl … | sh` on a stock
+      StellarMate image, 0.3.2.
+- [x] The service sees KStars's session bus after a reboot and login (and on Astroberry, the
+      session-bus item below). **StellarMate, yes (2026-12-02/03):** the rig was restarted four
+      times (22:02 mid-session, 07:05, 09:41, 18:48) and each time the service started at login
+      and found KStars on the bus; the 22:02 one picked up the open session from the store and
+      carried on. Astroberry still open.
 - [ ] `indi-dump` from the real power box: recognised, or the data for a preset (power box
-      presets below). Battery levels match the battery you use.
-- [ ] A full Scheduler night: Starting session, the digests, the summary and the flats reminder
-      say the right things; no alert you'd call noise.
+      presets below). Battery levels match the battery you use. **2026-12-02:** the Pegasus PPBM
+      was recognised through the standard power interface (voltage, current, power, outputs,
+      dew heaters) and its sensor's temperature and humidity counted over OpenWeatherMap's. The
+      battery levels against the battery itself are still to check.
+- [x] A full Scheduler night: Starting session, the digests, the summary and the flats reminder
+      say the right things; no alert you'd call noise. **Done (2026-12-02, see "First field
+      night" below):** right apart from the noise found there, now fixed.
 - [ ] A real failure or two, if the night offers them: clouds (thresholds below), a failed plate
-      solve (below), guiding lost, a meridian flip.
+      solve (below), guiding lost, a meridian flip. **2026-12-02:** a meridian flip (01:10,
+      no false alarm through PHD2's star losses around it); no real failure yet.
 - [ ] Offline at the site: alerts dropped after 10 minutes, nothing sent late, nothing lost from
       the record.
-- [ ] The KStars version on the rig, for the minimum-version item below.
-- [ ] A Weather alert from a real weather device (OpenWeatherMap in rain, or a cloud/rain
-      sensor), and whether Ekos parked. Seen on the INDI weather simulator (a fixture) and built
+- [x] The KStars version on the rig, for the minimum-version item below. **3.8.6** (Flatpak),
+      PHD2 2.6.14dev1.
+- [x] A Weather alert from a real weather device (OpenWeatherMap in rain, or a cloud/rain
+      sensor), and whether Ekos parked. **OpenWeatherMap, 2026-12-02:** three Weather alerts,
+      all its *forecast* reading (no rain), and Ekos didn't park (whether its Scheduler was
+      set to park on weather wasn't checked). The forecast at 1 was noise: see "First field night". A cloud/rain sensor at
+      the rig hasn't been seen yet. Seen on the INDI weather simulator (a fixture) and built
       from real property definitions (#54); a real device's Alert hasn't been recorded yet.
 
 ## Ekos / KStars
@@ -182,7 +195,7 @@ problem replayable.
       `host`/`port`; on the VM both are empty for local mode, meaning localhost:7624), the same
       way as the guider settings. Config can override them.
 - [ ] **Minimum KStars version:** Seen: 3.8.2 (Astroberry OS v3.1), 3.8.3 (StellarMate 2.2.0),
-      3.8.5 (VM). Distro repos (Debian/Ubuntu universe) lag further behind. Pick a floor (3.8 is
+      3.8.5 (VM), 3.8.6 (StellarMate rig, 2026-12-02). Distro repos (Debian/Ubuntu universe) lag further behind. Pick a floor (3.8 is
       the likely answer), and save D-Bus introspection fixtures for each version in the range.
 - [ ] **KStars snap** (snapcraft `kstars`): data path and D-Bus name under snap confinement are
       unknown. Support it or state that it's unsupported.
@@ -252,7 +265,8 @@ problem replayable.
       kept off-repo with the IC 410 one until the storage decision.
 - [x] **How to store fixtures.** The short run is 1.6 MB, the IC 410 night 9.4 MB (gzipped),
       mostly high-rate mount position vectors. **Decided (2026-11-16):** the short run is
-      committed unthinned (`tests/fixtures/replay/sim-m31-scheduler-kstars-3.8.5-flatpak.ndjson.gz`);
+      committed unthinned (now shipped as the sample night,
+      `src/ekos_notifier/samples/sim-m31-scheduler-kstars-3.8.5-flatpak.ndjson.gz`);
       the IC 410 night goes on a GitHub release, not in the repository.
 
 ## Ekos behaviour found while recording (KStars 3.8.5)
@@ -323,9 +337,15 @@ These change how the Ekos adapter and alert rules must work.
       Record a night with passing cloud and check when it fires and clears, and whether thin
       cloud or the moon rising trips it. PHD2's simulator camera has a clouds setting that could
       exercise the guide-star path before that.
-- [ ] **`captureComplete` reports `hfr = -1` and `starCount = 0` for every light frame**, with
+- [x] **`captureComplete` reports `hfr = -1` and `starCount = 0` for every light frame**, with
       stars plainly present (guiding and plate solving worked). Find out whether Capture only
       measures HFR when an option is on; the session summary's median HFR depends on it.
+      **Answered (2026-12-03):** it does. KStars measures a captured frame only with **Auto
+      Compute HFR** on (`kstarsrc` `[FITSViewer] AutoHFR`, default false in `kstars.kcfg`;
+      KStars itself logs 'The "Auto Compute HFR" option in the KStars FITS options menu is not
+      set' in its Analyze tab). Off on the VM and on the rig (all 106 lights −1, and −1 in the
+      `.analyze` file too). `doctor` now warns; Ekos Notifier doesn't change it. Still to see:
+      a night with it on, for the summary's HFR and the Clouds alert's frame check.
 - [x] **Ekos state codes checked against a recording.** Each D-Bus `newStatus` in the M 31 run
       was matched to the state name KStars logged at the same moment; the confirmed codes are
       listed in `src/ekos_notifier/ekos/states.py` (`VERIFIED`). `Capture.meridianFlipStarted` exists
@@ -349,6 +369,56 @@ These change how the Ekos adapter and alert rules must work.
       timeout on the simulators) to confirm whether a failed run ends `failed` or `aborted`.
 - [ ] **Scheduler guiding-stage timeout fired 1 s after the stage began**, ~300 s after a previous
       (stopped) job's guiding stage. Possibly a timer not reset on `stop()`. Unconfirmed.
+
+## First field night (2026-12-02, Anand's rig)
+
+StellarMate (Flatpak KStars 3.8.6), Ekos Notifier 0.3.2 installed with `curl … | sh`; QHY
+Minicam 8, AM5, Pegasus PPBM, FocusLynx, WandererCover, OpenWeatherMap; PHD2 2.6.14dev1. IC 410
+with the Scheduler, 22:26–04:00: 106 lights (4 h 50 min), 150 panel flats, a meridian flip at
+01:10, then the Scheduler's shutdown parked the mount and stopped Ekos. Before that, four runs
+the user stopped and one the Scheduler stopped itself. 31 alerts; the database, KStars logs and
+`.analyze` files were collected after the night (the journal hadn't survived reboots).
+
+- [x] **The user's Scheduler Stop read as "the Scheduler finished".** Five sessions closed with
+      a summary (two with a Flats reminder) where none was wanted: 19:59 and 20:04 (Stop while
+      the Scheduler slept until the target rose; "Job 'IC 410' has not been processed upon
+      scheduler stop, marking aborted."), 21:04 and 22:24 (Stop mid-exposure: Capture went
+      `aborted` 2 ms before the Scheduler went idle, no Scheduler line), and 20:05 (the
+      Scheduler stopped itself 1 s after starting: "No executable jobs found. Stopping
+      scheduler."; the job's sequence file was unreadable). The real finish at 04:00 came after
+      "Job 'IC 410' is complete." and "Shutdown complete.". "Scheduler is stopping…" is in
+      KStars's log only, not on D-Bus. **Fixed:** the session manager tells finished, stopped by
+      you and nothing to run apart (design, "Closed"); replayed from the stored night, only the
+      04:00 session sends a summary. A Starting session still goes out for the 20:05 kind: that
+      waits on when a session should start (next item).
+- [ ] **A session starts while the Scheduler is still waiting.** At 19:57 the Scheduler started
+      and slept until 20:17 for the target to rise; the session (and Starting session) began at
+      19:57. Starting at the job's first slew instead is proposed; Anand is deciding.
+- [x] **OpenWeatherMap's forecast at 1 was a High alert, four times in a clear night.** Its
+      `WEATHER_FORECAST` light goes to Alert at 1 and at 2 (seen in the stored `weather.status`
+      events), so 0 → 1 → 0 sent Weather alert / Weather OK pairs worded "Weather 1".
+      **Fixed:** worded as "forecast: warning (1)"/"alert (2)"; a regional forecast at 1 is a
+      Normal Regional forecast in the digest. What OpenWeatherMap's 1 and 2 stand for (cloud?
+      rain?) isn't confirmed from the driver source.
+- [x] **PHD2 star-lost bursts weren't clouds.** 175 star-lost events, in three bursts: around
+      the meridian flip (00:50–01:10) and while the flat panel was lit (03:50–03:59), plus
+      between runs. No Clouds or Guiding lost alert fired, which was right.
+- [x] **Power dips under load:** the PPBM read 10.4–10.9 V for a second or two during slews
+      (11.7–12.0 V otherwise); no battery alert, as designed. The summary's "lowest battery"
+      reports the dip.
+- [x] **A KStars restart mid-session (22:01):** KStars vanished and came back within 6 s, the
+      service restarted at 22:02, picked up the open session, and the
+      mount (unparked throughout) was watched again within 2 min, so no Emergency: right.
+- [x] **Smaller ones, fixed:** flats got the last guide RMS (lights only now, none after guiding
+      stops); a FocusLynx's second channel (no probe) and the focuser simulator sent 0.0 °C at
+      connect (a placeholder now); one Starting session (20:00) was dropped after 2 min of failed
+      delivery and the outbox kept only "not delivered" (the last error is kept now).
+- [ ] **The rig's journal doesn't survive a reboot**: `journalctl --user` on the rig began at
+      the last boot (journald in memory only, it seems). Troubleshooting says to save the log
+      before rebooting. Whether to make the journal persistent on StellarMate, or have the
+      service keep its own small log file, is open.
+- [ ] **Why the 20:00 Starting session failed to send** is unknown (journal lost). Watch for it
+      on the next night; the outbox now keeps the error.
 
 ## Simulator setup for development
 

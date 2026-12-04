@@ -184,7 +184,8 @@ class Notifier:
     def _send_due(self, store: Store) -> None:
         db = store.db
         rows = db.execute(
-            "SELECT o.id, o.sink, o.attempts, e.ts, e.data FROM outbox o JOIN events e"
+            "SELECT o.id, o.sink, o.attempts, o.last_error, e.ts, e.data"
+            " FROM outbox o JOIN events e"
             " ON e.id = o.event_id WHERE o.status = 'pending' AND o.next_try <= ?"
             " ORDER BY CASE e.priority WHEN 'emergency' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,"
             " o.id",
@@ -194,12 +195,17 @@ class Notifier:
             age = self.clock() - row["ts"]
             if age > self.max_age:
                 # Too late to act on: drop it rather than deliver it late.
+                # Keep why it failed: the journal that logged it may not survive a reboot (seen
+                # live: a StellarMate rig's didn't, and the outbox said only "not delivered").
+                why = f"not delivered within {self.max_age / 60:g} min"
+                if row["last_error"]:
+                    why += f"; last error: {row['last_error']}"
                 with db:
                     db.execute(
                         "UPDATE outbox SET status = 'dropped', last_error = ? WHERE id = ?",
-                        (f"not delivered within {self.max_age / 60:g} min", row["id"]),
+                        (why, row["id"]),
                     )
-                log.info("dropped undelivered alert (%d min old)", age // 60)
+                log.info("dropped undelivered alert (%d min old): %s", age // 60, why)
                 continue
             url = self.urls.get(row["sink"])
             if url is None:  # notifier removed from the config since this was queued

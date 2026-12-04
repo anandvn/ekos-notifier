@@ -20,7 +20,9 @@ Kinds:
   their first measurement (OpenWeatherMap for as long as its fetch fails, seen live), so 0 %
   humidity isn't a reading (nor a dew point beside it), and a temperature or dew point of
   exactly 0.0 isn't either when it comes with 0 % humidity or before that device has reported
-  another value for it.
+  another value for it. The same goes for a focuser's temperature: a focuser with no probe
+  (a FocusLynx's second channel) or the simulator reports 0.0 once at connect (seen live,
+  2026-12-02). A camera's 0.0 always counts: 0 °C is a common cooler setpoint.
 - ``weather.status``: ``device``, ``state`` (``ok``, ``warning``, ``alert`` or ``idle``),
   ``alerts`` and ``warnings`` (the driver's labels of the readings past their limits, or near
   them), ``values`` ({label: reading}) and ``lights`` ({element: state, label}: each reading
@@ -64,6 +66,9 @@ SOURCE = "indi"
 HEARTBEAT = 60.0
 WEATHER_STATUS = "WEATHER_STATUS"
 ENV_METRICS = {"env.temperature", "env.humidity", "env.dewpoint"}
+# Readings whose exact 0.0 before any other value is a driver's placeholder. Not the camera's:
+# 0 °C is a common cooler setpoint.
+ZERO_PLACEHOLDER = ENV_METRICS | {"focuser.temperature"}
 DEADBAND = {
     "temperature": 0.1,
     "humidity": 0.5,
@@ -355,7 +360,7 @@ class IndiDecoder:
 
     def _placeholder(self, dev: Device, metric: str, value: float, humidity: float | None) -> bool:
         """A driver's 0 before its first measurement, not a reading (see the module doc)."""
-        if metric not in ENV_METRICS:
+        if metric not in ZERO_PLACEHOLDER:
             return False
         no_humidity = humidity is not None and humidity <= 0
         if metric == "env.humidity":
