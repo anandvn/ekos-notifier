@@ -389,11 +389,61 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       "Job 'IC 410' is complete." and "Shutdown complete.". "Scheduler is stopping…" is in
       KStars's log only, not on D-Bus. **Fixed:** the session manager tells finished, stopped by
       you and nothing to run apart (design, "Closed"); replayed from the stored night, only the
-      04:00 session sends a summary. A Starting session still goes out for the 20:05 kind: that
-      waits on when a session should start (next item).
-- [ ] **A session starts while the Scheduler is still waiting.** At 19:57 the Scheduler started
-      and slept until 20:17 for the target to rise; the session (and Starting session) began at
-      19:57. Starting at the job's first slew instead is proposed; Anand is deciding.
+      04:00 session sends a summary. A Starting session still goes out for the 20:05 kind (next
+      item).
+- [ ] **What a session is, over a night (under discussion, 2026-12-04).** At 19:57 the
+      Scheduler started and slept until 20:17 for IC 410 to rise (its status reads `running`
+      while it sleeps; only its log says "Sleeping until observation job IC 410 is ready at
+      …"). The session and its Starting session began at 19:57, and each Stop and restart of
+      the Scheduler made a new session: six that night. The design contradicts itself here: "one
+      session = one night" (`CLAUDE.md`, design "Workflow") against "a later run the same night
+      starts a new session" (design, "Closed"), which the code follows. Whether a Stop means
+      "back in a minute" or "packing up" can't be known, so the session should follow what can
+      be observed. Agreed so far (Anand):
+      - **Starting session stays at the Scheduler's start**, even when it then sleeps: it marks
+        the start of the night for the user. Once per session.
+      - **The summary follows imaging ending without you**, not the session record closing: the
+        Scheduler finishing its jobs, a manual sequence completing, or KStars crashing; not your
+        own Stop of the Scheduler or Ekos (you're at the rig). The summary you want is the one
+        waiting when you wake up, before you tear down.
+      - **To fix: a summary can come more than once a night**, when a new Scheduler run (or
+        sequence) starts after one ended on its own. Each covers the session so far.
+      - **To fix: a session tidied up on a later night sends no summary.** A session left open
+        (the rig shut down or lost power before it closed) is closed at the next start as
+        `night_ended`, at its last activity; today that sends a summary the next evening
+        (`rules.py`: `night_ended` isn't a quiet end, and the late-alert limit doesn't apply,
+        since the summary is raised at the tidy-up). It should close quietly.
+      - **Under discussion: the session record from Ekos starting to Ekos stopping**, an Ekos
+        stop ending it only when the Scheduler isn't still running (its shutdown can stop Ekos
+        mid-run); the existing 10-minute grace and the noon close stay. Fits the rig set up and
+        torn down each night (manual or Scheduler-driven); a permanent observatory (KStars up
+        for weeks, the Scheduler running Ekos) is next to discuss. Gaps found so far: shutting
+        the computer down within the grace leaves the session open (tidied at the next start);
+        a Scheduler shutdown that parks without stopping Ekos leaves the record open until
+        you stop Ekos or noon.
+      - **Next: split the night's record from the imaging run.** Today `session.started` and
+        `session.closed` mean both "the night in the database" and "imaging in progress", which
+        turns the alerts and the hourly digest on and off and sends the summary. With a session
+        lasting the night, those part: the digest and session alerts would run on after the
+        Scheduler finished, and the summary would wait for the record to close. So the session
+        manager emits two pairs: `session.started`/`session.closed` for the record (the store,
+        Starting session once per session) and `run.started`/`run.ended` for imaging (the alert
+        rules and digest through `SessionRule`, guiding, the summary and the Flats reminder;
+        `run.ended` says how imaging ended). Travel-rig behaviour first, checked against this
+        night.
+      - **Then: a setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic
+        for every workflow means guessing intent; the two kinds of rig define a night
+        differently. A travel rig (set up and torn down nightly, by hand or with the Scheduler):
+        the night is Ekos starting to Ekos stopping. A permanent observatory (KStars up for
+        weeks, the Scheduler starting and stopping Ekos): the night runs from the Scheduler's
+        evening startup to its dawn shutdown, and the summary comes every morning, whether the
+        Scheduler finished, the weather stopped it, or it sleeps until the next night. After the
+        split, the setting picks one of two policies inside the session manager and nothing
+        else changes; asked in setup (default `travel`), and `doctor` flags a "travel" rig whose
+        Scheduler runs through the day. The permanent policy waits for a recording of one (the
+        VM's simulators with a two-night schedule and pre-emptive shutdown, or a real
+        observatory's logs): whether the Scheduler's shutdown stops Ekos, what it reads while it
+        sleeps through the day, and what it logs at shutdown and on waking.
 - [x] **OpenWeatherMap's forecast at 1 was a High alert, four times in a clear night.** Its
       `WEATHER_FORECAST` light goes to Alert at 1 and at 2 (seen in the stored `weather.status`
       events), so 0 → 1 → 0 sent Weather alert / Weather OK pairs worded "Weather 1".
