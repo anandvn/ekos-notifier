@@ -4,6 +4,38 @@ Work through these with the INDI simulators and PHD2's simulator camera running.
 Record each finding here (tick the box, add a line under it) and update `docs/design.md`
 and `CLAUDE.md` if a decision changes.
 
+## Priorities (2026-12-04)
+
+The open items below, in the order to work on them, judged against 1.0 (alerts, digest and
+session record, field-tested). First: anything that would leave an imager without word of a
+broken night. Then: whether it needs a real night or the VM can do it.
+
+1. **Do next, on the VM.**
+   1. Ekos failures while the Scheduler runs ("First field night"). A night that silently
+      never starts is the worst outcome. Record on the VM with things broken one at a time: a
+      device switched off, an unpark that fails, a 1 s solver timeout, guiding that never
+      settles.
+   2. A failed plate solve, live: comes with item 1's recording.
+   3. Guiding lost and clouds, simulated: PHD2's simulator camera has a clouds setting.
+2. **Before the next field night.**
+   1. ~~The service's own log file~~ (done: `ekos-notifier.log` next to the database).
+   2. Why the 20:00 Starting session failed to send: watch for it; the log file now keeps it.
+   3. Checklist for the night: Auto Compute HFR on (the summary's HFR, the Clouds alert's frame
+      check); the battery levels against the battery itself; a stretch offline (dropped after
+      10 min, nothing sent late, nothing lost; can also be tried at home).
+3. **Before 1.0, needs more real nights.** Clouds on a real night (the thresholds are
+   guesses); the default dew margin for humid sites.
+4. **For the public release (first-run experience elsewhere).** Which session bus Astroberry
+   and Raspberry Pi OS use (if wrong, the service sees nothing there); the minimum KStars
+   version, stated in the README; installing from PyPI, now narrowed to Raspberry Pi OS and
+   Ubuntu (StellarMate's `curl … | sh` worked on Anand's rig).
+5. **Anand's call: the `rig: travel | permanent` setting.** Needs a recording first (the VM, or
+   a real observatory's logs). Before 1.0 only if permanent observatories are a 1.0 audience;
+   if so, right after item 1.1, and the same VM work can record both.
+6. **Low.** The travel-rig gaps (harmless now that tidy-ups send nothing); the KStars segfault
+   at the wall-flat step and the Scheduler's guiding-stage timer (KStars bugs, to report
+   upstream); the KStars snap (state it's unsupported unless someone asks).
+
 ## Field test (0.3, a real rig)
 
 What only a real night can answer, gathered from the items below. For each night note the
@@ -486,12 +518,12 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       stops); a FocusLynx's second channel (no probe) and the focuser simulator sent 0.0 °C at
       connect (a placeholder now); one Starting session (20:00) was dropped after 2 min of failed
       delivery and the outbox kept only "not delivered" (the last error is kept now).
-- [ ] **The rig's journal doesn't survive a reboot**: `journalctl --user` on the rig began at
-      the last boot (journald in memory only, it seems). Troubleshooting says to save the log
-      before rebooting. Whether to make the journal persistent on StellarMate, or have the
-      service keep its own small log file, is open.
+- [x] **The rig's journal doesn't survive a reboot**: `journalctl --user` on the rig began at
+      the last boot (journald in memory only, it seems). **Fixed:** the service keeps its own
+      log file next to the database (`ekos-notifier.log`, rotated at 1 MB, five kept) as well
+      as the journal, rather than changing StellarMate's journald settings.
 - [ ] **Why the 20:00 Starting session failed to send** is unknown (journal lost). Watch for it
-      on the next night; the outbox now keeps the error.
+      on the next night: the outbox keeps the error, and the log file keeps the warning.
 
 ## Simulator setup for development
 
