@@ -103,7 +103,7 @@ def test_cli_simulate_sample_and_list(tmp_path, capsys, recorded_db):
     assert (
         main(["simulate", "--list", "--db", str(path), "--config", str(tmp_path / "c.yaml")]) == 0
     )
-    assert "scheduler_finished" in capsys.readouterr().out
+    assert "ekos_stopped" in capsys.readouterr().out
 
 
 GERMAN_NIGHT = "tests/fixtures/replay/sim-german-failures-kstars-3.8.5-flatpak.ndjson.gz"

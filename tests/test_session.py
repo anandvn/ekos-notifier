@@ -37,6 +37,10 @@ def lifecycle(out):
     ]
 
 
+def runs(out):
+    return [(e.kind, e.session_id, e.data.get("reason")) for e in out if e.kind.startswith("run.")]
+
+
 def test_night_of():
     assert night_of(datetime(2026, 11, 17, 2, 0).timestamp()) == "2026-11-16"
     assert night_of(datetime(2026, 11, 16, 21, 0).timestamp()) == "2026-11-16"
@@ -57,11 +61,15 @@ def test_setup_then_scheduler_then_finish_parked_or_not():
     assert lifecycle(out) == [
         ("session.setup", "s1", None, None),
         ("session.started", "s1", "scheduler", None),
-        ("session.closed", "s1", "scheduler_finished", "closed"),
+    ]
+    assert runs(out) == [
+        ("run.started", "s1", "scheduler"),
+        ("run.ended", "s1", "scheduler_finished"),
     ]
     # Setup events belong to the session they led into.
-    assert {e.session_id for e in out if not e.kind.startswith("session.")} == {"s1"}
-    assert m.state == "standby"
+    assert {e.session_id for e in out} == {"s1"}
+    # The run is over; the session stays open until Ekos stops.
+    assert (m.state, m.running) == ("active", False)
 
 
 def test_scheduler_abort_closes_too():
@@ -69,7 +77,7 @@ def test_scheduler_abort_closes_too():
     out = feed(
         m, ev(0, "scheduler.state", state="running"), ev(9, "scheduler.state", state="aborted")
     )
-    assert lifecycle(out)[-1] == ("session.closed", "s1", "scheduler_aborted", "closed")
+    assert runs(out)[-1] == ("run.ended", "s1", "scheduler_aborted")
 
 
 def test_manual_sequence_complete_closes():
@@ -81,9 +89,10 @@ def test_manual_sequence_complete_closes():
         ev(70, "capture.frame", type="light"),
         ev(80, "capture.state", state="complete"),
     )
-    assert lifecycle(out) == [
-        ("session.started", "s1", "light_frame", None),
-        ("session.closed", "s1", "sequence_complete", "closed"),
+    assert lifecycle(out) == [("session.started", "s1", "light_frame", None)]
+    assert runs(out) == [
+        ("run.started", "s1", "light_frame"),
+        ("run.ended", "s1", "sequence_complete"),
     ]
 
 
@@ -123,14 +132,19 @@ def test_ekos_crash_and_restart_within_grace_keeps_the_session():
 
 def test_ekos_gone_past_grace_closes_at_the_time_it_went():
     m = manager(grace=600)
-    out = feed(m, ev(0, "scheduler.state", state="running"), ev(100, "ekos.state", state="idle"))
+    out = feed(m, ev(0, "capture.frame", type="light"), ev(100, "ekos.state", state="idle"))
     out += m.tick(EVENING + 699)
-    assert lifecycle(out) == [("session.started", "s1", "scheduler", None)]
+    assert lifecycle(out) == [("session.started", "s1", "light_frame", None)]
     out += m.tick(EVENING + 700)
-    closed = out[-1]
+    ended, closed = out[-2:]
+    assert (ended.kind, ended.data["reason"], ended.data["ended_at"]) == (
+        "run.ended",
+        "ekos_lost",  # no shutdown logged: a crash
+        EVENING + 100,
+    )
     assert (closed.kind, closed.data["reason"], closed.data["ended_at"]) == (
         "session.closed",
-        "ekos_lost",  # no shutdown logged: a crash
+        "ekos_lost",
         EVENING + 100,
     )
 
@@ -194,15 +208,20 @@ def m31():
     return list(session.run(replay.events(records), manager()))
 
 
-def test_m31_is_one_session_closed_when_the_scheduler_finished(m31):
-    life = [e for e in m31 if e.kind.startswith("session.")]
+def test_m31_is_one_run_ended_when_the_scheduler_finished_and_closed_when_ekos_stopped(m31):
+    life = [e for e in m31 if e.kind.startswith(("session.", "run."))]
     assert [(e.kind, e.data.get("reason")) for e in life] == [
         ("session.started", "scheduler"),
-        ("session.closed", "scheduler_finished"),
+        ("run.started", "scheduler"),
+        ("run.ended", "scheduler_finished"),
+        ("session.closed", "ekos_stopped"),  # the Scheduler's shutdown stopped Ekos
     ]
-    started, closed = life
+    started, _run, ended, closed = life
     sched_idle = next(e for e in m31 if e.kind == "scheduler.state" and e.data["state"] == "idle")
-    assert closed.ts == closed.data["ended_at"] == sched_idle.ts
+    assert ended.ts == ended.data["ended_at"] == sched_idle.ts
+    # Ekos stopped (INDI first) before the Scheduler went idle; the session's end is then.
+    indi_idle = next(e for e in m31 if e.kind == "indi.state" and e.data["state"] == "idle")
+    assert closed.data["ended_at"] == indi_idle.ts < sched_idle.ts
     frames = [e for e in m31 if e.kind == "capture.frame"]
     assert len(frames) == 140 and {f.session_id for f in frames} == {started.session_id}
     # Before the Scheduler started, Ekos Notifier was in standby.
@@ -216,7 +235,7 @@ def test_m31_session_row_in_the_store(tmp_path, m31):
     assert (row["state"], row["start_reason"], row["end_reason"]) == (
         "closed",
         "scheduler",
-        "scheduler_finished",
+        "ekos_stopped",
     )
     assert row["night"] == "2026-11-16"
     assert len(list(store.frames(row["id"]))) == 140
@@ -284,7 +303,7 @@ def sched_log(offset, text):
 
 def scheduler_run(*between):
     m = manager()
-    return lifecycle(
+    return runs(
         feed(
             m,
             ev(0, "scheduler.state", state="running"),
@@ -333,7 +352,105 @@ def test_a_stop_in_one_run_doesnt_leak_into_the_next():
         sched_log(500, "Job 'M 31' is complete."),
         ev(501, "scheduler.state", state="idle"),
     )
-    assert [r for _k, _s, r, st in lifecycle(out) if st == "closed"] == [
+    assert [r for k, _s, r in runs(out) if k == "run.ended"] == [
         "scheduler_stopped",
         "scheduler_finished",
     ]
+    assert lifecycle(out) == [("session.started", "s1", "scheduler", None)]  # one session
+
+
+# One session for the night, runs inside it (decided 2026-12-04, after the first field night).
+
+STOPPED = "Job 'IC 410' has not been processed upon scheduler stop, marking aborted."
+SLEEPING = "Sleeping until observation job IC 410 is ready at Wed Dec 2 20:17:47 2026 UTC-05:00"
+
+
+def test_stopping_and_restarting_the_scheduler_stays_one_session():
+    # The first field night (2026-12-02): started, slept until the target rose, stopped; again;
+    # then a run you stopped, a run that finished. One session, one Starting session.
+    m = manager()
+    out = feed(
+        m,
+        ev(0, "ekos.state", state="success"),
+        ev(100, "scheduler.state", state="running"),
+        sched_log(102, SLEEPING),
+        sched_log(220, STOPPED),
+        ev(220, "scheduler.state", state="idle"),
+        ev(400, "scheduler.state", state="running"),
+        ev(600, "capture.frame", type="light"),
+        ev(3999.99, "capture.state", state="aborted"),
+        ev(4000, "scheduler.state", state="idle"),
+        ev(5000, "scheduler.state", state="running"),
+        ev(5600, "capture.frame", type="light"),
+        sched_log(9000, "Job 'IC 410' is complete."),
+        ev(9001, "scheduler.state", state="idle"),
+    )
+    assert lifecycle(out) == [
+        ("session.setup", "s1", None, None),
+        ("session.started", "s1", "scheduler", None),
+    ]
+    assert [r for k, _s, r in runs(out) if k == "run.ended"] == [
+        "scheduler_stopped",
+        "scheduler_stopped",
+        "scheduler_finished",
+    ]
+
+
+def test_ekos_stopped_by_the_running_scheduler_keeps_the_session():
+    # Its shutdown can stop Ekos mid-run (until the next job): not the end of the night. The
+    # session closes once the Scheduler stops too, at the time Ekos went.
+    m = manager(grace=600)
+    out = feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        ev(100, "capture.frame", type="light"),
+        sched_log(200, "No pre-shutdown tasks, proceeding to stop Ekos/INDI."),
+        ev(201, "indi.state", state="idle"),
+    )
+    out += m.tick(EVENING + 5000)
+    assert runs(out) == [("run.started", "s1", "scheduler")] and m.state == "active"
+    out += feed(m, ev(5001, "scheduler.state", state="idle"))
+    out += m.tick(EVENING + 5010)
+    assert lifecycle(out)[-1] == ("session.closed", "s1", "ekos_stopped", "closed")
+    assert out[-1].data["ended_at"] == EVENING + 201
+
+
+def test_the_night_ending_ends_the_run_then_the_session():
+    m = manager()
+    feed(m, ev(0, "scheduler.state", state="running"), ev(3600, "guide.rms", ra=0.4, dec=0.3))
+    out = m.tick(datetime(2026, 11, 17, 12, 0).timestamp())
+    assert [(e.kind, e.data["reason"]) for e in out] == [
+        ("run.ended", "night_ended"),
+        ("session.closed", "night_ended"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "events, running, since",
+    [
+        # Stopped mid-run.
+        ([ev(10, "scheduler.state", state="running")], True, EVENING + 10),
+        # Stopped between runs: the alerts and digest stay off until the next.
+        (
+            [
+                ev(10, "scheduler.state", state="running"),
+                ev(20, "scheduler.state", state="idle"),
+            ],
+            False,
+            None,
+        ),
+    ],
+)
+def test_resume_knows_whether_a_run_was_in_progress(tmp_path, events, running, since):
+    store = Store(tmp_path / "tc.db")
+    store.append(feed(manager(), ev(0, "ekos.state", state="success"), *events))
+    m = SessionManager.resume(store)
+    assert (m.state, m.running, m.run_started_at) == ("active", running, since)
+    store.close()
+
+
+def test_resume_of_a_session_recorded_before_runs_were():
+    # 0.3.2 and before: no run events; an active session was imaging.
+    row = {"id": "s1", "state": "active", "night": "n", "started_at": EVENING}
+    assert SessionManager.run_from(row, []) == EVENING
+    assert SessionManager.run_from({**row, "state": "setup", "started_at": None}, []) is None

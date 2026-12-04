@@ -58,7 +58,7 @@ def rules_of(alerts):
 
 
 def start(ts=0.0):
-    return ev(ts, "session.started", night="2026-11-17")
+    return ev(ts, "run.started", night="2026-11-17")
 
 
 # -- dew ---------------------------------------------------------------------------------------

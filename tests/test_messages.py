@@ -218,7 +218,7 @@ def test_digest_lists_held_problems_but_not_ones_turned_off():
     from ekos_notifier.digest import DigestRule
 
     digest = DigestRule(min_session=0)
-    digest.handle(Event(0, "session.started", {"night": "n"}, "session", "s1"))
+    digest.handle(Event(0, "run.started", {"night": "n"}, "session", "s1"))
     s = MessageSettings.parse({"dew_risk": "digest", "phd2_warning": "off"})
     digest.note_alerts(s.apply([alert("dew_risk", "high"), alert("phd2_warning", "high")]))
     [out] = digest.tick(3600)

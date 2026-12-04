@@ -1,9 +1,10 @@
 """Calibration reminders (docs/design.md, "Alerts", Normal — manual steps).
 
-- **Flats reminder** (Normal, sent with the session summary): when a session that imaged ends,
-  the filters that have lights tonight but no flats tonight. Flats taken by the sequence itself, or
-  in an earlier session of the same night, count; each filter is reminded once per night. Not when
-  the user stopped Ekos or the Scheduler (they're at the rig), the same as the summary.
+- **Flats reminder** (Normal, sent with the session summary): when a run ends, the filters that
+  have lights tonight but no flats tonight. Flats taken by the sequence itself, or in an earlier
+  run or session of the same night, count; each filter is reminded once per night. Not when the
+  user stopped Ekos or the Scheduler (they're at the rig), nor for a run ended by the night being
+  over, the same as the summary.
 - **Darks reminder** (off by default; turn it on in ``messages:``): when a dark job starts (the
   Ekos adapter reads the active job's frame type as Capture starts, ``capture.job``), a reminder
   to cover the telescope. Once per night, session or not: darks don't start a session.
@@ -47,7 +48,7 @@ class CalibrationRule(SessionRule):
         if kind == "capture.frame" and d.get("type") in ("light", "flat"):
             table = self._lights if d["type"] == "light" else self._flats
             table[night].add(d.get("filter") or "no filter")
-        elif kind == "session.closed" and d.get("state") == "closed":
+        elif kind == "run.ended":
             if d.get("reason") not in QUIET_ENDS:
                 night = d.get("night") or night
                 missing = self._lights[night] - self._flats[night] - self._reminded[night]

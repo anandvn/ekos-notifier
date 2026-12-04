@@ -18,7 +18,7 @@ def log(offset, text, module="Capture"):
 
 
 START = [
-    ev(0, "session.started", night="2026-11-17", reason="light_frame"),
+    ev(0, "run.started", night="2026-11-17", reason="light_frame"),
     ev(1, "mount.state", state="tracking"),
     ev(2, "guide.state", state="guiding"),
 ]

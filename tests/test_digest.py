@@ -33,7 +33,7 @@ def run(events, until, step=10, **digest):
     return [a for a in out if a.kind == "alert" and a.data["rule"] == "digest"]
 
 
-START = [ev(0, "session.started", night="2026-11-17", reason="scheduler")]
+START = [ev(0, "run.started", night="2026-11-17", reason="scheduler")]
 
 
 def test_on_the_hour_all_is_well_and_quiet():
@@ -100,9 +100,7 @@ def test_no_light_frames_is_not_all_is_well():
 
 
 def test_skipped_right_after_the_session_starts():
-    start = [
-        Event(T + 1500, "session.started", {"night": "n", "reason": "scheduler"}, "ekos", "s1")
-    ]
+    start = [Event(T + 1500, "run.started", {"night": "n", "reason": "scheduler"}, "ekos", "s1")]
     got = run(start + [light(1700)], until=1800 + 3600 + 10)
     assert [d.data["title"][:5] for d in got] == ["23:00"]  # 22:00 was 5 min in: skipped
 
@@ -154,7 +152,9 @@ def test_a_restart_mid_session_keeps_the_session_age():
     # Seen live: after a restart the digest treated the restart as the session start and would
     # have skipped the next digests as "too soon".
     rules = Rules(digest=DigestRule(interval=300))
-    rules.resume("s1", [], started_at=T - 3600)  # session started an hour before the restart
+    rules.resume(
+        "s1", [], started_at=T - 3600, run_started_at=T - 3600
+    )  # session started an hour before the restart
     out = []
     for t in range(0, 400, 10):
         if t == 50:
@@ -202,7 +202,7 @@ def test_open_problems_survive_a_restart():
         "s1",
     )
     rules = Rules(digest=DigestRule(interval=300))
-    rules.resume("s1", [aborted], started_at=T - 3600)
+    rules.resume("s1", [aborted], started_at=T - 3600, run_started_at=T - 3600)
     out = []
     for t in range(0, 310, 10):
         out += rules.tick(T + t)

@@ -17,8 +17,9 @@ afterwards, while Ekos does something that stops guiding on purpose or makes it 
 - Ekos is gone (that's the "mount unparked" Emergency's business).
 
 Capture *suspended* doesn't pause it: that's Ekos waiting for guiding to come back. An alert is
-sent only during an active session, once per outage, after ``recovery`` seconds; when guiding
-resumes a Normal "Guiding recovered" follows. A session closing ends the outage silently.
+sent only during a run (imaging in progress, see ``ekos_notifier.session``), once per outage,
+after ``recovery`` seconds; when guiding resumes a Normal "Guiding recovered" follows. A run
+ending ends the outage silently.
 """
 
 from __future__ import annotations
@@ -125,9 +126,9 @@ class GuidingRule:
         state = d.get("state")
         out: list[Event] = []
 
-        if kind == "session.started":
+        if kind == "run.started":
             self.resume(event.session_id)
-        elif kind == "session.closed":
+        elif kind == "run.ended":
             self._session = None
             self._phd2_pending.clear()
             self._end_outage()

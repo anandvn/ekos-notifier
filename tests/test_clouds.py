@@ -8,7 +8,7 @@ def ev(ts, kind, sid="s1", **data):
     return Event(ts, kind, data, "ekos", sid)
 
 
-START = ev(0, "session.started", night="2026-11-17")
+START = ev(0, "run.started", night="2026-11-17")
 
 
 def steps(start, end, snr, every=3):

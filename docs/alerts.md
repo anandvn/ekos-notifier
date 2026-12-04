@@ -36,8 +36,10 @@ An all-clear you haven't set follows its problem when that's `off` or `digest`.
 `ekos-notifier config alerts` lists every name with its default and your setting, and
 `config check` catches a misspelt name. The running service picks up changes by itself.
 
-Most alerts fire only **during a session** (from the Scheduler starting, or the first light
-frame, until the run ends). The exceptions are marked *any time*.
+Most alerts fire only **while imaging**: from the Scheduler starting, or the first light frame,
+until the Scheduler stops or the sequence completes. Stopping the Scheduler and starting it again
+stays in the same session (one per night, until Ekos stops). The exceptions are marked *any
+time*.
 
 ## Emergency
 
@@ -75,7 +77,7 @@ frame, until the run ends). The exceptions are marked *any time*.
 | Alert | Name | Default | When | Tune |
 | --- | --- | --- | --- | --- |
 | Starting session | `session_started` | normal | A session starts. With pre-flight checks: battery, disk space, dew margin, camera temperature, each warning first. | — |
-| Session summary | `session_summary` | normal | The run ends (the Scheduler stops, or a sequence completes): frames per filter, integration, median HFR (when KStars's Auto Compute HFR is on: `doctor` checks) and guide RMS, temperature range, lowest battery, the problems raised, and whether the mount is parked. Not sent when you stopped Ekos or the Scheduler yourself, nor when the Scheduler stopped at once with nothing it could run. | — |
+| Session summary | `session_summary` | normal | Imaging ends (the Scheduler stops, or a sequence completes): the session so far, frames per filter, integration, median HFR (when KStars's Auto Compute HFR is on: `doctor` checks) and guide RMS, temperature range, lowest battery, the problems raised, and whether the mount is parked. A later run the same night that ends on its own sends another. Not sent when you stopped Ekos or the Scheduler yourself, nor when the Scheduler stopped at once with nothing it could run, nor for a session left open overnight and tidied up the next day. | — |
 | Twilight coming | `twilight_coming` | normal | 45 minutes before astronomical dawn, at the site in KStars's location. | `alerts: twilight_warning_minutes` |
 | Target low | `target_low` | normal | 30 minutes before the target sinks below Ekos's altitude limit (the Mount module's, else the Scheduler's, else 10°). | `alerts: target_low_warning_minutes` |
 | Flats reminder | `flats_reminder` | normal | With the summary: filters with lights tonight but no flats tonight. Once per filter per night. Not sent when you stopped Ekos or the Scheduler yourself. | — |
@@ -112,4 +114,4 @@ Each follows its problem's setting when that's `off` or `digest`.
 | Alert | Name | Default | When | Tune |
 | --- | --- | --- | --- | --- |
 | Meridian flip soon | `meridian_flip_soon` | digest | 15 minutes before Ekos's flip, when Ekos is set to flip. Listed in the digest. | — |
-| Hourly digest | `digest` | quiet | On the hour during a session: "All's well", "No light frames since…", or "Attention: …" (then Normal). Target, progress, guiding, conditions, and everything since the last one. | `digest: interval_minutes`, `align_to_clock`, `enabled` |
+| Hourly digest | `digest` | quiet | On the hour while imaging: "All's well", "No light frames since…", or "Attention: …" (then Normal). Target, progress, guiding, conditions, and everything since the last one. | `digest: interval_minutes`, `align_to_clock`, `enabled` |

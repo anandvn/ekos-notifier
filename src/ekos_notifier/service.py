@@ -148,12 +148,23 @@ async def _serve(
     init_cursor(store)
     store.close()
     if manager.session_id:
-        log.info("resuming %s session %s", manager.state, manager.session_id)
+        log.info(
+            "resuming %s session %s%s",
+            manager.state,
+            manager.session_id,
+            " (imaging)" if manager.running else "",
+        )
 
     writer = EventWriter(db_path)
     rules = build_rules(config)
     if manager.state == "active" and manager.session_id:
-        rules.resume(manager.session_id, resumed_alerts, resumed_start, resumed_frames)
+        rules.resume(
+            manager.session_id,
+            resumed_alerts,
+            resumed_start,
+            resumed_frames,
+            run_started_at=manager.run_started_at,
+        )
     pipeline = Pipeline(writer.put, manager=manager, rules=rules)
     writer_task = asyncio.create_task(writer.run(), name="store")
     writer.put(Event(clock(), "service.started", {"version": __version__}, "service"))
