@@ -106,7 +106,8 @@ a failed check is a warning, never a stop), the **session summary** (frames, int
 median HFR and guide RMS, temperature and humidity range, lowest battery, the problems raised)
 as soon as the Scheduler stops or a
 manual sequence completes (parked or not; it says whether the mount is parked), or 10 minutes
-after Ekos crashes (if you stop Ekos yourself, the session closes quietly), and the **Ekos
+after Ekos crashes (if you stop the Scheduler or Ekos yourself, there's no summary: you're at
+the rig), and the **Ekos
 stopped with the mount unparked** Emergency (2 minutes after Ekos stops; on Pushover it repeats
 every minute until you acknowledge it), and **Guiding lost** (High) when guiding stops and
 hasn't recovered after 5 minutes (`alerts: guiding_recovery_minutes`; stops Ekos makes on
@@ -161,14 +162,14 @@ hold** (High) when it drifts more than 2 °C (`alerts: cooler_tolerance_c`) abov
 the setpoint was set; "Cooler at setpoint" follows. The setpoint is the one your capture job
 sets, or the temperature your camera driver reports reaching.
 
-Every hour on the hour during a session, an **hourly digest**: "23:00 — All's well" (sent
+Every hour on the hour while imaging, an **hourly digest**: "23:00 — All's well" (sent
 silently), "23:00 — No light frames since 21:40" (also silent) or "23:00 — Attention: Guiding
 poor", with the target, filter and job progress, lights
 and integration this hour and tonight, median guide RMS, failed dithers and everything that
 happened since the last one. Set it in the config's `digest:` section (`enabled`,
 `interval_minutes`, `align_to_clock`).
 
-When a session ends, a **Flats reminder** lists the filters with lights but no flats tonight.
+With the summary, a **Flats reminder** lists the filters with lights but no flats tonight.
 A **Darks reminder** ("cover the telescope" as a dark job starts) is off unless you turn it on
 with `messages: darks_reminder: normal`.
 

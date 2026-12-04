@@ -183,10 +183,13 @@ class Rules:
         alerts: Iterable[Event] = (),
         started_at: float | None = None,
         frames: Iterable[Any] = (),
+        run_started_at: float | None = None,
     ) -> None:
         """The service restarted during an active session; ``alerts`` are the ones it already
         raised, so they aren't raised again; ``started_at`` is when the session started and
-        ``frames`` (rows with type, filter, exposure) the frames it has, for the summary."""
+        ``frames`` (rows with type, filter, exposure) the frames it has, for the summary.
+        ``run_started_at``: when its run in progress started; None between runs, when the
+        session alerts and digest stay off."""
         if started_at is not None:
             self._started[session_id] = started_at
         for f in frames:
@@ -195,17 +198,22 @@ class Rules:
                 self._lights[session_id][key] += 1
             elif f["type"]:
                 self._calibration[session_id][f["type"]] += 1
+        alerts = list(alerts)
         self._stats[session_id].frames(frames)
         self._stats[session_id].alerts(alerts)
+        if run_started_at is None:
+            return
         sent = [
             a.data.get("message") or a.data.get("body", "").split("\n")[0]
             for a in alerts
             if a.data.get("rule") == "phd2_warning"
         ]
         self.guiding.resume(session_id, sent)
+        # What's still raised is this run's: an earlier run's alerts ended with it.
+        run_alerts = [a for a in alerts if a.ts >= run_started_at]
         for rule in self.session_rules:
-            rule.resume(session_id, alerts)
-        self.digest.resume(session_id, alerts, started_at)
+            rule.resume(session_id, run_alerts)
+        self.digest.resume(session_id, run_alerts, run_started_at)
 
     def handle(self, event: Event) -> list[Event]:
         out = self.messages.apply(self._handle(event))
@@ -276,23 +284,22 @@ class Rules:
                     immediate=True,
                 )
             )
-        elif kind == "session.closed" and d.get("state") != "closed":
-            self._stats.pop(sid, None)  # abandoned: nothing to sum up
-        elif kind == "session.closed" and d.get("state") == "closed":
+        elif kind == "run.ended":
             reason = d.get("reason")
             idle = reason == "scheduler_no_jobs" and not (
                 self._lights.get(sid) or self._calibration.get(sid)
             )
-            if reason in QUIET_ENDS or idle:
-                # You stopped Ekos or the Scheduler yourself: you're at the rig and know. Or the
-                # Scheduler found nothing to run and stopped at once (seen live: a "0 min"
-                # summary). Forget the counts.
-                self._started.pop(sid, None)
-                self._lights.pop(sid, None)
-                self._calibration.pop(sid, None)
-                self._stats.pop(sid, None)
-            else:
+            # Not when you stopped Ekos or the Scheduler yourself (you're at the rig and know),
+            # nor for a run the night outlived (tidied up at the next start), nor when the
+            # Scheduler found nothing to run and stopped at once (seen live: a "0 min" summary).
+            if reason not in QUIET_ENDS and not idle:
                 out.append(self._summary(event, sid))
+        elif kind == "session.closed":
+            # The counts are the session's: a later run's summary covers the session so far.
+            self._started.pop(sid, None)
+            self._lights.pop(sid, None)
+            self._calibration.pop(sid, None)
+            self._stats.pop(sid, None)
         # The other rules after this one, so "Starting session" comes before what it leads to
         # (seen live: "Twilight coming" arrived just before "Starting session").
         out += self.guiding.handle(event)
@@ -376,21 +383,21 @@ class Rules:
         d = event.data
         ended = d.get("ended_at", event.ts)
         lines = []
-        started = self._started.pop(sid, None)
+        started = self._started.get(sid)
         reason = _reason(END_REASONS, d.get("reason"))
         if started is not None:
             lines.append(
-                _("Session ended at {time} after {duration} because {reason}.").format(
+                _("Imaging ended at {time}, {duration} into the session, because {reason}.").format(
                     time=_clock(ended), duration=_duration(ended - started), reason=reason
                 )
             )
         else:
             lines.append(
-                _("Session ended at {time} because {reason}.").format(
+                _("Imaging ended at {time} because {reason}.").format(
                     time=_clock(ended), reason=reason
                 )
             )
-        lights = self._lights.pop(sid, {})
+        lights = self._lights.get(sid, {})
         if lights:
             total = sum(n * exp for (_f, exp), n in lights.items())
             parts = [f"{f} {n}×{exp:g}s" for (f, exp), n in sorted(lights.items())]
@@ -401,14 +408,14 @@ class Rules:
             )
         else:
             lines.append(_("No light frames."))
-        calibration = self._calibration.pop(sid, {})
+        calibration = self._calibration.get(sid, {})
         if calibration:
             lines.append(
                 _("Calibration: {frames}.").format(
                     frames=", ".join(f"{n} {word(t)}" for t, n in sorted(calibration.items()))
                 )
             )
-        lines += self._stats.pop(sid, SessionStats()).lines() if sid else []
+        lines += self._stats[sid].lines() if sid in self._stats else []
         mount = self._mount_line()
         if mount:
             lines.append(mount)

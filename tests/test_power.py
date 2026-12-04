@@ -62,7 +62,7 @@ def rules_of(alerts):
     return [a.data["rule"] for a in alerts]
 
 
-START = ev(0, "session.started", night="2026-11-17")
+START = ev(0, "run.started", night="2026-11-17")
 
 
 # -- decoder, on what libindi really sends -------------------------------------------------------
@@ -106,7 +106,7 @@ def test_recorded_night_raises_battery_and_output_alerts():
     rule = PowerRule(sustain=2.0)
     events = decoded()
     t0 = events[0].ts
-    alerts = run(rule, [ev(t0 - 1, "session.started", night="n"), *events])
+    alerts = run(rule, [ev(t0 - 1, "run.started", night="n"), *events])
     alerts += rule.tick(events[-1].ts + FAULT_HOLD)
     assert rules_of(alerts) == [
         "battery_low",

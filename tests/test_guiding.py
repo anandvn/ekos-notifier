@@ -20,7 +20,7 @@ def ev(offset, kind, **data):
 def guiding_night():
     """A Scheduler session, guiding and capturing lights."""
     return [
-        ev(0, "session.started", night="2026-11-17", reason="scheduler"),
+        ev(0, "run.started", night="2026-11-17", reason="scheduler"),
         ev(1, "mount.state", state="tracking"),
         ev(2, "guide.state", state="guiding"),
         ev(3, "phd2.state", state="guiding"),
@@ -131,14 +131,14 @@ def test_run_ending_is_not_a_failure():
     assert run(events, until=1500) == []
     events = guiding_night() + [
         ev(100, "guide.state", state="aborted"),
-        ev(200, "session.closed", night="2026-11-17", state="closed", reason="scheduler_aborted"),
+        ev(200, "run.ended", night="2026-11-17", state="closed", reason="scheduler_aborted"),
     ]
     assert run(events, until=1500) == []
 
 
 def test_unguided_night_never_alerts():
     events = [
-        ev(0, "session.started", night="2026-11-17", reason="light_frame"),
+        ev(0, "run.started", night="2026-11-17", reason="light_frame"),
         ev(1, "mount.state", state="tracking"),
         ev(2, "guide.state", state="idle"),
         ev(3, "capture.state", state="capturing"),
@@ -148,7 +148,7 @@ def test_unguided_night_never_alerts():
 
 def test_phd2_alone_when_ekos_guide_state_is_unknown():
     events = [
-        ev(0, "session.started", night="2026-11-17", reason="scheduler"),
+        ev(0, "run.started", night="2026-11-17", reason="scheduler"),
         ev(1, "phd2.state", state="guiding", snapshot=True),
         ev(2, "capture.state", state="capturing"),
         ev(100, "phd2.state", state="stopped"),
@@ -263,8 +263,8 @@ def test_phd2_advice_info_and_setup_are_not_sent():
 def test_new_session_sends_the_same_warning_again():
     events = guiding_night() + [
         ev(100, "phd2.alert", message=RA_WARNING, type="error"),
-        ev(200, "session.closed", night="2026-11-17", state="closed", reason="user"),
-        ev(300, "session.started", night="2026-11-17", reason="light_frame"),
+        ev(200, "run.ended", night="2026-11-17", state="closed", reason="user"),
+        ev(300, "run.started", night="2026-11-17", reason="light_frame"),
         ev(400, "phd2.alert", message=RA_WARNING, type="error"),
     ]
     got = phd2_alerts(events)
@@ -275,7 +275,7 @@ def test_rules_resumed_after_a_service_restart_still_alert():
     # Seen live: after a restart mid-session no session.started arrives; without resume() the
     # guiding rule thought no session was active and stayed silent.
     rules = Rules(guiding_recovery=60)
-    rules.resume("s1")
+    rules.resume("s1", run_started_at=T)
     out = []
     for e in guiding_night()[1:] + [ev(100, "guide.state", state="aborted")]:
         out += rules.handle(e)
@@ -304,7 +304,7 @@ def test_a_restart_does_not_resend_phd2_warnings(tmp_path):
     store = Store(tmp_path / "db.sqlite")
     store.append(guiding_night()[:1] + first)
     rules = Rules()
-    rules.resume("s1", store.session_alerts("s1"))
+    rules.resume("s1", store.session_alerts("s1"), run_started_at=T)
     store.close()
     got = phd2_alerts(
         [

@@ -1,6 +1,7 @@
 """The hourly digest (docs/design.md, "Hourly digest and message wording").
 
-While a session is active, one status message per interval (default 60 min, on the clock hour):
+While imaging (a run, see ``ekos_notifier.session``), one status message per interval (default
+60 min, on the clock hour):
 
 - **Title carries the verdict:** "23:00 — All's well" (Quiet: sent silently) or "23:00 —
   Attention: Guiding poor" (Normal) when a problem was raised in the interval and not cleared
@@ -12,7 +13,7 @@ While a session is active, one status message per interval (default 60 min, on t
   measures it; and everything since the last digest: alerts (sent or held) and milestones such
   as a completed meridian flip.
 
-A digest due less than ``min_session`` seconds after the session started is skipped (the
+A digest due less than ``min_session`` seconds after the run started is skipped (the
 "Starting session" message just said it all). From INDI: camera temperature, ambient, humidity,
 dew margin and power (voltage, its low this interval, current).
 """
@@ -174,7 +175,7 @@ class DigestRule(SessionRule):
 
     def on_event(self, event: Event) -> list[Event]:
         kind, d = event.kind, event.data
-        if kind == "session.started":
+        if kind == "run.started":
             self._started = event.ts
             self._reset_interval(event.ts)
             self._next = self._boundary_after(event.ts)

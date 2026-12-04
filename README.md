@@ -322,19 +322,22 @@ looks like a password or key are removed.
 
 ## Day to day
 
-There's nothing to do: once the service is running it follows KStars by itself, starts a
-session when the Scheduler starts (or the first light frame is saved; quick shots from the
-StellarMate app while you focus or align don't count), and closes it when the
-run ends. A typical night sends you:
+There's nothing to do: once the service is running it follows KStars by itself. The night's
+session starts when the Scheduler starts (or the first light frame is saved; quick shots from
+the StellarMate app while you focus or align don't count) and lasts until you stop Ekos:
+stopping the Scheduler to change something and starting it again stays in the same session.
+A typical night sends you:
 
 - **Starting session**, with pre-flight checks (battery, disk space, dew margin, camera
   temperature) and a warning for anything that's off;
 - **an hourly digest**, silent when all's well: target, filter and progress, frames and
   integration, guiding, conditions, and anything that happened;
 - **alerts** when something needs you, and an all-clear when it has sorted itself out;
-- **Session summary** at the end: frames per filter, integration, median HFR and guide RMS,
-  temperature range, lowest battery, the problems raised and whether the mount is parked; and a
-  **Flats reminder** for filters with no flats tonight.
+- **Session summary** when imaging ends on its own (the Scheduler finishes, or your sequence
+  completes): frames per filter, integration, median HFR and guide RMS, temperature range,
+  lowest battery, the problems raised and whether the mount is parked; and a **Flats
+  reminder** for filters with no flats tonight. None when you stop the Scheduler or Ekos
+  yourself: you're at the rig.
 
 No internet at the site? Everything is recorded anyway. An alert that can't be delivered is
 retried for 10 minutes (`notify_expire_minutes`), then dropped rather than sent hours late.

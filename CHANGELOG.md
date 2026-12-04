@@ -11,9 +11,19 @@ Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC
   the Scheduler yourself, or a Scheduler that starts and stops a second later with nothing it
   can run, closed the session with a Session summary (and sometimes a Flats reminder), as if
   the night were done: five times that night. Ekos Notifier now tells the three apart from what
-  Ekos logs just before: when you stop it, the session is recorded but no summary or Flats
-  reminder is sent (as when you stop Ekos); when it had nothing to run and captured nothing,
+  Ekos logs just before: when you stop it, no summary or Flats reminder is sent (as when you stop Ekos); when it had nothing to run and captured nothing,
   nothing is sent; when it finishes, the summary is sent as before.
+- **Changed: one session per night; stopping and restarting the Scheduler stays in it.**
+  Every Scheduler start made a new session, with its own Starting session: six that night, for
+  one night's imaging. A session now lasts from Ekos connecting to Ekos stopping (not while the
+  Scheduler is still running: its shutdown can stop Ekos mid-run), and holds one or more
+  *runs*: imaging from the Scheduler starting (or the first light frame) to it stopping (or the
+  sequence completing). Starting session comes once, at the first run. The alerts and the
+  hourly digest are on during runs only. The summary and Flats reminder come when a run ends
+  on its own and cover the session so far, so a second run that finishes the same night sends
+  another. A session left open by a shutdown or power cut, tidied up when the service next
+  starts, sends no summary a day late. The sessions list now shows how the session closed
+  (usually "ekos_stopped"); how each run ended is in the session's events.
 - **Changed: OpenWeatherMap's forecast is worded, and its warning level goes in the digest.**
   "Weather alert: OpenWeatherMap reports, past its limits: Weather 1" came four times in a
   clear night: the driver's forecast is a level (0, 1 or 2), and it raises its alert light at

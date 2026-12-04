@@ -33,7 +33,7 @@ def rules_of(alerts):
     return [a.data["rule"] for a in alerts]
 
 
-START = ev(0, "session.started", night="2026-11-17")
+START = ev(0, "run.started", night="2026-11-17")
 
 
 # -- disk --------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ def tracking(pier="west", minutes_east=10.0):
     """Settled on a target ``minutes_east`` of the meridian, on ``pier``."""
     ra = (ephemeris.lst_hours(T0, SYDNEY[1]) + minutes_east / 60) % 24
     return [
-        ev(T0, "session.started", night="2026-11-17"),
+        ev(T0, "run.started", night="2026-11-17"),
         ev(T0, "site.location", sid=None, latitude=SYDNEY[0], longitude=SYDNEY[1], via="kstars"),
         ev(T0 + 1, "mount.pier_side", state=pier),
         ev(T0 + 1, "mount.coords", ra=ra, dec=-20.0),

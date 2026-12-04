@@ -29,7 +29,7 @@ def timeline(rule, events, until=None, step=10.0):
     return out
 
 
-START = ev(0, "session.started", night="2026-11-17")
+START = ev(0, "run.started", night="2026-11-17")
 
 
 def failed_run(t, reason="Solver timed out after 60 seconds.", end="failed"):

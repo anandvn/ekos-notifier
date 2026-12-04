@@ -1,8 +1,8 @@
 """Event routing shared by the live service and replay: source → sessions → rules → output.
 
 ``emit(event)`` takes an adapter event; ``tick(now)`` advances the clock for time-based rules.
-The output callable receives every event to store: the session-tagged originals, ``session.*``
-lifecycle events and ``alert`` events, in order.
+The output callable receives every event to store: the session-tagged originals, ``session.*`` and
+``run.*`` lifecycle events and ``alert`` events, in order.
 
 ``simulate()`` drives a pipeline from recorded events, ticking at regular steps of recorded time
 the way the live clock does, so timers (a 2-minute grace, a 10-minute grace) fire when they
@@ -68,7 +68,7 @@ class Pipeline:
         for event in events:
             if event.kind == "alert":
                 log.info("alert %s: %s", event.data["priority"], event.data["title"])
-            elif event.kind.startswith("session."):
+            elif event.kind.startswith(("session.", "run.")):
                 log.info(
                     "%s %s (%s)",
                     event.kind,

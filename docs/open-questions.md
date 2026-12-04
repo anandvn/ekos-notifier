@@ -406,14 +406,14 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
         Scheduler finishing its jobs, a manual sequence completing, or KStars crashing; not your
         own Stop of the Scheduler or Ekos (you're at the rig). The summary you want is the one
         waiting when you wake up, before you tear down.
-      - **To fix: a summary can come more than once a night**, when a new Scheduler run (or
+      - **Done: a summary can come more than once a night**, when a new Scheduler run (or
         sequence) starts after one ended on its own. Each covers the session so far.
-      - **To fix: a session tidied up on a later night sends no summary.** A session left open
+      - **Done: a session tidied up on a later night sends no summary.** A session left open
         (the rig shut down or lost power before it closed) is closed at the next start as
-        `night_ended`, at its last activity; today that sends a summary the next evening
-        (`rules.py`: `night_ended` isn't a quiet end, and the late-alert limit doesn't apply,
-        since the summary is raised at the tidy-up). It should close quietly.
-      - **Under discussion: the session record from Ekos starting to Ekos stopping**, an Ekos
+        `night_ended`, at its last activity; that sent a summary the next evening (the
+        late-alert limit doesn't apply, since the summary was raised at the tidy-up). It closes
+        quietly now.
+      - **Done for a travel rig: the session record from Ekos starting to Ekos stopping**, an Ekos
         stop ending it only when the Scheduler isn't still running (its shutdown can stop Ekos
         mid-run); the existing 10-minute grace and the noon close stay. Fits the rig set up and
         torn down each night (manual or Scheduler-driven); a permanent observatory (KStars up
@@ -421,16 +421,18 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
         the computer down within the grace leaves the session open (tidied at the next start);
         a Scheduler shutdown that parks without stopping Ekos leaves the record open until
         you stop Ekos or noon.
-      - **Next: split the night's record from the imaging run.** Today `session.started` and
-        `session.closed` mean both "the night in the database" and "imaging in progress", which
+      - **Done: split the night's record from the imaging run.** `session.started` and
+        `session.closed` meant both "the night in the database" and "imaging in progress", which
         turns the alerts and the hourly digest on and off and sends the summary. With a session
         lasting the night, those part: the digest and session alerts would run on after the
         Scheduler finished, and the summary would wait for the record to close. So the session
         manager emits two pairs: `session.started`/`session.closed` for the record (the store,
         Starting session once per session) and `run.started`/`run.ended` for imaging (the alert
         rules and digest through `SessionRule`, guiding, the summary and the Flats reminder;
-        `run.ended` says how imaging ended). Travel-rig behaviour first, checked against this
-        night.
+        `run.ended` says how imaging ended). Travel-rig behaviour; replayed on this night: one
+        session (19:14–04:10), one Starting session (19:57), six runs (four stopped by you, the
+        empty 20:05 one, the one that finished), one summary at 04:00 covering all of them
+        (126 lights, 5 h 50 min), digests only while imaging.
       - **Then: a setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic
         for every workflow means guessing intent; the two kinds of rig define a night
         differently. A travel rig (set up and torn down nightly, by hand or with the Scheduler):

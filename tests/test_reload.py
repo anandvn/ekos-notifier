@@ -56,7 +56,7 @@ def test_reconfigure_keeps_state_and_takes_settings(tmp_path):
 
 def test_a_new_digest_interval_reschedules_it():
     rules = Rules()
-    rules.handle(ev(0, "session.started", night="2026-11-17", reason="scheduler"))
+    rules.handle(ev(0, "run.started", night="2026-11-17", reason="scheduler"))
     before = rules.digest._next
     new = build_rules(Config(digest_interval_minutes=15, digest_align_to_clock=False), live=False)
     rules.reconfigure(new, 60)

@@ -2412,12 +2412,12 @@ msgstr ""
 
 #: ekos_notifier/rules.py
 #, python-brace-format
-msgid "Session ended at {time} after {duration} because {reason}."
+msgid "Imaging ended at {time}, {duration} into the session, because {reason}."
 msgstr ""
 
 #: ekos_notifier/rules.py
 #, python-brace-format
-msgid "Session ended at {time} because {reason}."
+msgid "Imaging ended at {time} because {reason}."
 msgstr ""
 
 #: ekos_notifier/rules.py

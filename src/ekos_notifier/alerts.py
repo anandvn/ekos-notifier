@@ -47,8 +47,10 @@ def minutes(seconds: float) -> str:
 
 
 class SessionRule:
-    """A rule that only alerts during an active session. Subclasses implement ``on_event`` and
-    ``on_tick``; ``session`` is the active session's id, or None. ``SETTINGS`` names the
+    """A rule that only alerts while imaging: during a run (``run.started`` to ``run.ended``, see
+    ``ekos_notifier.session``). Subclasses implement ``on_event`` and ``on_tick``; ``session`` is
+    the session id while a run is in progress, or None; ``on_session_closed`` is called as a run
+    ends. ``SETTINGS`` names the
     attributes that come from the config: a config reload copies those from a freshly built rule
     and leaves everything the rule has learned alone."""
 
@@ -61,10 +63,10 @@ class SessionRule:
         self.session = session_id
 
     def handle(self, event: Event) -> list[Event]:
-        if event.kind == "session.started":
+        if event.kind == "run.started":
             self.resume(event.session_id)
         out = self.on_event(event)
-        if event.kind == "session.closed":
+        if event.kind == "run.ended":
             self.session = None
             self.on_session_closed()
         return out + self.tick(event.ts)

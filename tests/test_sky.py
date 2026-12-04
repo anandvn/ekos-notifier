@@ -69,6 +69,7 @@ def run(events, start, until, **sky):
 def session(start, ra, dec, site_via="kstars"):
     return [
         ev(start, "session.started", night="n", reason="scheduler"),
+        ev(start, "run.started", night="n", reason="scheduler"),
         ev(start, "site.location", latitude=GREENWICH[0], longitude=GREENWICH[1], via=site_via),
         ev(start, "mount.coords", ra=ra, dec=dec, device="Mount"),
         ev(start, "mount.state", state="tracking"),
@@ -142,11 +143,13 @@ def test_twilight_once_per_night_across_sessions():
     for i in range(3):
         t = start + 300 * i
         out += rules.handle(Event(t, "session.started", {"night": "n"}, "session", f"s{i}"))
+        out += rules.handle(Event(t, "run.started", {"night": "n"}, "session", f"s{i}"))
         if i == 0:
             out += rules.handle(
                 ev(t, "site.location", latitude=51.4778, longitude=0.0, via="kstars")
             )
         out += rules.tick(t + 10)
+        out += rules.handle(Event(t + 200, "run.ended", {"night": "n"}, "session", f"s{i}"))
         out += rules.handle(
             Event(
                 t + 200, "session.closed", {"night": "n", "state": "abandoned"}, "session", f"s{i}"

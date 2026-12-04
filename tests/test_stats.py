@@ -18,6 +18,7 @@ def light(ts, hfr):
 def test_summary_has_the_nights_numbers():
     events = [
         ev(0, "session.started", night="2026-11-17", reason="scheduler"),
+        ev(0, "run.started", night="2026-11-17", reason="scheduler"),
         ev(1, "capture.camera", camera="QHY"),
         light(300, 2.1),
         light(600, 2.5),
@@ -35,7 +36,7 @@ def test_summary_has_the_nights_numbers():
         metric(40, "power.voltage", 13.1),
         metric(50, "power.voltage", 12.46),
         ev(60, "alert", sid="s1", rule="guiding_lost", priority="high", title="Guiding lost"),
-        ev(1300, "session.closed", night="2026-11-17", state="closed", reason="user"),
+        ev(1300, "run.ended", night="2026-11-17", reason="user"),
     ]
     rules = Rules()
     out = []

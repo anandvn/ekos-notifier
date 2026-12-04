@@ -17,7 +17,8 @@ def frame(ts, kind, flt, sid="s1"):
 
 
 def closed(ts, reason="scheduler_finished", sid="s1"):
-    return ev(ts, "session.closed", sid=sid, state="closed", reason=reason, night="2026-11-17")
+    """A run ending."""
+    return ev(ts, "run.ended", sid=sid, reason=reason, night="2026-11-17")
 
 
 def run(rule, events):
@@ -82,6 +83,7 @@ def test_flats_reminder_follows_the_summary():
     out = []
     for e in [
         ev(0, "session.started", night="2026-11-17", reason="light_frame"),
+        ev(0, "run.started", night="2026-11-17", reason="light_frame"),
         frame(10, "light", "Ha"),
         closed(100, "sequence_complete"),
     ]:

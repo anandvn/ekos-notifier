@@ -1,33 +1,49 @@
-"""Session lifecycle: Standby → Setup → Active → Closed (docs/design.md, "Workflow").
+"""Sessions and imaging runs: Standby → Setup → Active → Closed (docs/design.md, "Workflow").
 
 ``SessionManager`` is pure logic driven by events and the clock, so a replayed night exercises
 the same decisions as a live one. ``handle(event)`` returns the event tagged with its session,
-plus any ``session.*`` events it caused, in order; the store records sessions from those.
+plus any lifecycle events it caused, in order; the store records sessions from those.
 ``tick(now)`` applies time-based rules and must be called periodically (the service does this;
 replay calls it at each event and once at the end).
+
+Two things are tracked apart (decided 2026-12-04, after the first field night):
+
+- **The session** is the night's record, for a rig set up and torn down each night: from Ekos
+  connecting to Ekos stopping. ``session.setup``, ``session.started`` (once: the night began
+  imaging, which sends "Starting session") and ``session.closed``. A Scheduler stopped and
+  started again stays in one session: whether a Stop means "back in a minute" or "packing up"
+  can't be told.
+- **A run** is imaging in progress: ``run.started`` and ``run.ended``. The session alerts and
+  the hourly digest follow runs; the summary and the Flats reminder come when a run ends on its
+  own. A session holds one run or several.
 
 Rules:
 
 - **Setup** opens when Ekos or INDI reports a successful connection. Events during setup belong
   to the session they lead into.
-- **Active** starts on the Scheduler running, the first light frame, or the GUI's Start. It can
-  start straight from Standby (Ekos Notifier started mid-night). Flats, darks and bias never start a
-  session.
-- **Closed** when the imaging run ends: the Scheduler stops after running (finished or aborted,
-  parked or not), or, without the Scheduler, Capture reports its sequence complete. How the
-  Scheduler stopped is read from what came just before it went idle (seen live, KStars 3.8.6,
-  2026-12-02): ``scheduler_finished`` when a job completed during the run ("Job 'X' is complete.",
-  not its stages' "Job 'X' slew is complete."); ``scheduler_stopped`` when the user stopped it ("…
-  has not been processed upon scheduler stop", or Capture aborted, within ``STOP_WINDOW`` before,
-  and no job completed); ``scheduler_no_jobs`` when it stopped itself with nothing it could run
-  ("No executable jobs found."; it wins over Capture aborting). Anything else stays
-  ``scheduler_finished``. Also on the GUI's End, when Ekos stays gone for ``grace`` seconds (a
-  crash followed by a restart doesn't split the night; the close time is when Ekos went away), or
-  when the night is over (local noon). Ekos going away closes as ``ekos_stopped`` when it was an
-  orderly stop (Ekos logged "Disconnecting INDI devices…", or the Scheduler logged it was stopping
-  Ekos, within ``ORDERLY_WINDOW`` before; the user's Stop, seen live) and as ``ekos_lost``
-  otherwise (KStars vanished, an error, or idle with no shutdown logged: a crash). A session that
-  closes without ever imaging is ``abandoned``. Snapshot readings never close a session.
+- **A run starts** on the Scheduler running (even when it then sleeps until a job is ready),
+  the first light frame, or the GUI's Start. The first run of a session starts the session; it
+  can start straight from Standby (Ekos Notifier started mid-night). Flats, darks and bias
+  never start one.
+- **A run ends** when the Scheduler stops after running (finished or aborted, parked or not),
+  or, without the Scheduler, when Capture reports its sequence complete; also when the session
+  closes. How the Scheduler stopped is read from what came just before it went idle (seen
+  live, KStars 3.8.6, 2026-12-02): ``scheduler_finished`` when a job completed during the run
+  ("Job 'X' is complete.", not its stages' "Job 'X' slew is complete."); ``scheduler_stopped``
+  when the user stopped it ("… has not been processed upon scheduler stop", or Capture aborted,
+  within ``STOP_WINDOW`` before, and no job completed); ``scheduler_no_jobs`` when it stopped
+  itself with nothing it could run ("No executable jobs found."; it wins over Capture
+  aborting). Anything else stays ``scheduler_finished``.
+- **The session closes** when Ekos stays gone for ``grace`` seconds (a crash or a quick
+  reconnect followed by a restart doesn't split the night; the close time is when Ekos went
+  away), but not while the Scheduler is still running: its own shutdown can stop Ekos mid-run.
+  Ekos going away closes as ``ekos_stopped`` when it was an orderly stop (Ekos logged
+  "Disconnecting INDI devices…", or the Scheduler logged it was stopping Ekos, within
+  ``ORDERLY_WINDOW`` before; the user's Stop, seen live) and as ``ekos_lost`` otherwise (KStars
+  vanished, an error, or idle with no shutdown logged: a crash). Also on the GUI's End, and when
+  the night is over (local noon; also how a session left open by a shutdown is tidied up at the
+  next start). A session that closes without ever imaging is ``abandoned``. Snapshot readings
+  never end a run or close a session.
 - Calibration frames taken outside an active session go to the most recent imaging session.
 """
 
@@ -51,13 +67,16 @@ JOB_COMPLETE = re.compile(r"^Job '[^']*' is complete\.$|^Shutdown complete\.$")
 USER_STOP_LOGS = ("upon scheduler stop",)
 NO_JOBS_LOGS = ("No executable jobs found",)
 STOP_WINDOW = 2.0  # seconds: a user's Stop shows this soon before the Scheduler goes idle
-# Session ends that send no summary or flats reminder: you stopped Ekos or the Scheduler
-# yourself, so you're at the rig (or the app) and know. A crash ("ekos_lost") still gets one.
-QUIET_ENDS = {"ekos_stopped", "scheduler_stopped"}
+# Run ends that send no summary or flats reminder: you stopped Ekos or the Scheduler yourself,
+# so you're at the rig (or the app) and know; or the night was over before the run ended (a
+# session left open by a shutdown, tidied up at the next start: news a day late helps nobody).
+# A crash ("ekos_lost") still gets one.
+QUIET_ENDS = {"ekos_stopped", "scheduler_stopped", "night_ended"}
 CALIBRATION = {"flat", "dark", "bias"}
 SCHEDULER_BUSY = {"startup", "running", "paused", "shutdown", "loading"}
 SCHEDULER_DONE = {"idle", "aborted"}
 EKOS_KINDS = ("ekos.state", "indi.state", "kstars.vanished", "ekos.log")
+RUN_KINDS = ("run.started", "run.ended")
 
 
 def is_snapshot(data: dict[str, Any]) -> bool:
@@ -87,6 +106,7 @@ class SessionManager:
         last_imaging_id: str | None = None,
         last_activity: float | None = None,
         ekos_lost: tuple[float, bool] | None = None,
+        run_started_at: float | None = None,
     ) -> None:
         self.grace = grace
         self._new_id = new_id
@@ -94,13 +114,15 @@ class SessionManager:
         self.session_id: str | None = None
         self.night: str | None = None
         self.started = False
+        self.running = False  # a run is in progress
+        self.run_started_at: float | None = None
         self.last_imaging_id = last_imaging_id
         self._last_activity = last_activity
         self._ekos_lost_at: float | None = None
         self._lost_orderly = False  # Ekos was stopped on purpose, not lost
         self._shutdown_at: float | None = None  # when Ekos last logged an orderly shutdown
-        self._scheduler_ran = False  # this session's run is the Scheduler's
-        self._scheduler_busy = False  # the Scheduler is driving Capture right now
+        self._scheduler_busy = False  # the Scheduler is running (perhaps asleep, or shutting down)
+        self._scheduler_ran = False  # this run is the Scheduler's
         self._job_completed = False  # a Scheduler job completed during this run
         self._stop_logged_at: float | None = None  # last "… upon scheduler stop"
         self._capture_aborted_at: float | None = None
@@ -110,6 +132,8 @@ class SessionManager:
             self.state = open_session["state"]
             self.night = open_session["night"]
             self.started = open_session.get("started_at") is not None
+            if run_started_at is not None:
+                self.running, self.run_started_at = True, run_started_at
             if ekos_lost:  # Ekos went away before the restart: keep its time and kind
                 self._ekos_lost_at, self._lost_orderly = ekos_lost
 
@@ -118,13 +142,14 @@ class SessionManager:
         """Pick up where the store left off."""
         row = store.open_session()
         last = store.last_imaging_session()
+        if row is None:
+            return cls(last_imaging_id=last["id"] if last else None, **kwargs)
         return cls(
-            open_session=dict(row) if row else None,
+            open_session=dict(row),
             last_imaging_id=last["id"] if last else None,
-            last_activity=store.last_event_ts(row["id"]) if row else None,
-            ekos_lost=cls.ekos_lost_from(store.session_events(row["id"], EKOS_KINDS))
-            if row
-            else None,
+            last_activity=store.last_event_ts(row["id"]),
+            ekos_lost=cls.ekos_lost_from(store.session_events(row["id"], EKOS_KINDS)),
+            run_started_at=cls.run_from(dict(row), store.session_events(row["id"], RUN_KINDS)),
             **kwargs,
         )
 
@@ -136,13 +161,21 @@ class SessionManager:
             m._ekos(event)
         return (m._ekos_lost_at, m._lost_orderly) if m._ekos_lost_at is not None else None
 
+    @staticmethod
+    def run_from(row: dict[str, Any], events: Iterable[Event]) -> float | None:
+        """When the session's run in progress started, from its record; None between runs."""
+        events = list(events)
+        if not events:  # recorded before runs were: an active session was imaging
+            return row.get("started_at") if row.get("state") == "active" else None
+        return events[-1].ts if events[-1].kind == "run.started" else None
+
     # -- events --------------------------------------------------------------------------
 
     def handle(self, event: Event) -> list[Event]:
         out = self.tick(event.ts)
         kind, d = event.kind, event.data
         state = d.get("state")
-        done: str | None = None  # the imaging run ended, for this reason
+        done: str | None = None  # the run ended, for this reason
 
         if kind == "ekos.log" and d.get("module") == "Scheduler":
             self._scheduler_log(event.ts, str(d.get("text", "")))
@@ -159,11 +192,11 @@ class SessionManager:
                 if not self._scheduler_ran:
                     self._job_completed = False
                 self._scheduler_ran = True
-                out += self._start(event.ts, "scheduler")
+                out += self._begin(event.ts, "scheduler")
             elif state in SCHEDULER_DONE and self._scheduler_ran and not is_snapshot(d):
                 done = self._scheduler_end(event.ts) if state == "idle" else "scheduler_aborted"
         elif kind == "capture.frame" and d.get("type") == "light":
-            out += self._start(event.ts, "light_frame")
+            out += self._begin(event.ts, "light_frame")
         elif (
             kind == "capture.state"
             and state == "complete"
@@ -179,8 +212,8 @@ class SessionManager:
         if self.state != "standby":
             self._last_activity = event.ts
 
-        if done and self.state == "active":
-            out.append(self._close(event.ts, done))
+        if done and self.running:
+            out.append(self._end_run(event.ts, done))
         return out
 
     def _scheduler_log(self, ts: float, text: str) -> None:
@@ -222,6 +255,8 @@ class SessionManager:
         elif (kind in ("ekos.state", "indi.state") and state in ("idle", "error")) or (
             kind == "kstars.vanished"
         ):
+            if kind == "kstars.vanished":
+                self._scheduler_busy = False  # it went with KStars
             if self.state != "standby" and self._ekos_lost_at is None:
                 self._ekos_lost_at = event.ts
                 self._lost_orderly = (
@@ -235,22 +270,26 @@ class SessionManager:
     def tick(self, now: float) -> list[Event]:
         if self.state == "standby":
             return []
-        if self._ekos_lost_at is not None and now - self._ekos_lost_at >= self.grace:
+        if (
+            self._ekos_lost_at is not None
+            and now - self._ekos_lost_at >= self.grace
+            and not self._scheduler_busy  # its shutdown stopped Ekos: the run isn't over
+        ):
             reason = "ekos_stopped" if self._lost_orderly else "ekos_lost"
-            return [self._close(now, reason, ended_at=self._ekos_lost_at)]
+            return self._end(now, reason, ended_at=self._ekos_lost_at)
         if self.night and _night_over(self.night, now):
-            return [self._close(now, "night_ended", ended_at=self._last_activity or now)]
+            return self._end(now, "night_ended", ended_at=self._last_activity or now)
         return []
 
     # -- GUI overrides ---------------------------------------------------------------------
 
     def start(self, now: float) -> list[Event]:
-        return self.tick(now) + self._start(now, "user")
+        return self.tick(now) + self._begin(now, "user")
 
     def end(self, now: float) -> list[Event]:
         out = self.tick(now)
         if self.state != "standby":
-            out.append(self._close(now, "user"))
+            out += self._end(now, "user")
         return out
 
     # -- transitions -----------------------------------------------------------------------
@@ -264,16 +303,30 @@ class SessionManager:
         )
         return self._lifecycle(ts, "session.setup", {})
 
-    def _start(self, ts: float, reason: str) -> list[Event]:
-        if self.state == "active":
-            return []
+    def _begin(self, ts: float, reason: str) -> list[Event]:
+        """A run starts, and with the first one the session."""
         out = []
-        if self.state == "standby":
-            self.session_id, self.night = self._new_id(), night_of(ts)
-        self.state, self.started = "active", True
-        self._ekos_lost_at = None
-        out.append(self._lifecycle(ts, "session.started", {"reason": reason}))
+        if self.state != "active":
+            if self.state == "standby":
+                self.session_id, self.night = self._new_id(), night_of(ts)
+            self.state, self.started = "active", True
+            self._ekos_lost_at = None
+            out.append(self._lifecycle(ts, "session.started", {"reason": reason}))
+        if not self.running:
+            self.running, self.run_started_at = True, ts
+            out.append(self._lifecycle(ts, "run.started", {"reason": reason}))
         return out
+
+    def _end_run(self, ts: float, reason: str, ended_at: float | None = None) -> Event:
+        self.running, self.run_started_at = False, None
+        self._scheduler_ran = self._job_completed = False
+        self._stop_logged_at = self._no_jobs_at = self._capture_aborted_at = None
+        return self._lifecycle(ts, "run.ended", {"reason": reason, "ended_at": ended_at or ts})
+
+    def _end(self, ts: float, reason: str, ended_at: float | None = None) -> list[Event]:
+        """The session closes, ending its run if one is in progress."""
+        out = [self._end_run(ts, reason, ended_at)] if self.running else []
+        return [*out, self._close(ts, reason, ended_at)]
 
     def _close(self, ts: float, reason: str, ended_at: float | None = None) -> Event:
         final = "closed" if self.started else "abandoned"
@@ -284,9 +337,6 @@ class SessionManager:
             self.last_imaging_id = self.session_id
         self.state, self.session_id, self.night, self.started = "standby", None, None, False
         self._ekos_lost_at, self._lost_orderly = None, False
-        self._scheduler_ran = False
-        self._job_completed = False
-        self._stop_logged_at = self._no_jobs_at = self._capture_aborted_at = None
         return event
 
     def _lifecycle(self, ts: float, kind: str, data: dict[str, Any]) -> Event:
