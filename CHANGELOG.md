@@ -45,7 +45,11 @@ Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC
 - **Fixed: a dropped alert didn't say why.** An alert not delivered within 2 minutes was
   recorded as just "not delivered", and the journal with the reason didn't survive the
   rig's next reboot. The last delivery error is now kept with it.
-- **Docs:** troubleshooting for the missing HFR, and for a journal that's lost at reboot.
+- **New: the service keeps its own log file**, `~/.local/share/ekos-notifier/ekos-notifier.log`
+  next to the database, as well as the journal. A StellarMate rig kept its journal in memory
+  only, so each reboot lost the night's log (and why one alert wasn't delivered). The file is
+  rotated at 1 MB and keeps five, 5 MB in all.
+- **Docs:** troubleshooting for the missing HFR.
 
 ## 0.3.2 — 2026-11-22
 

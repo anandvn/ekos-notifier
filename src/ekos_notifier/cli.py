@@ -7,6 +7,7 @@ import asyncio
 import logging
 import sys
 import time
+from pathlib import Path
 
 from ekos_notifier import __version__, i18n
 from ekos_notifier.i18n import N_, _
@@ -258,16 +259,55 @@ def _private(url: str) -> str:
     return ap[0].url(privacy=True) if ap.add(url) else url.split(":", 1)[0] + "://…"
 
 
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+LOG_MAX_BYTES = 1_000_000
+LOG_BACKUPS = 4  # 5 MB in all: a week or more of nights at the default level
+
+
+def log_path(db: Path) -> Path:
+    """The service's own log, next to its database, so it survives a reboot.
+
+    Some systems keep the journal in memory only (a StellarMate rig did, 2026-12-02), so
+    ``journalctl`` loses the night at the next boot.
+    """
+    return db.parent / "ekos-notifier.log"
+
+
+def setup_logging(verbose: bool, path: Path) -> Path | None:
+    """Log to stderr (the journal, under systemd) and to ``path``, rotated.
+
+    Returns the file's path, or None if it can't be written (the journal still has the log).
+    """
+    from logging.handlers import RotatingFileHandler
+
+    level = logging.DEBUG if verbose else logging.INFO
+    logging.basicConfig(level=level, format=LOG_FORMAT)  # stderr: the journal, under systemd
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(
+            path, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8"
+        )
+    except OSError as exc:
+        print(
+            _("Can't write the log file {path}: {exc}").format(path=path, exc=exc),
+            file=sys.stderr,
+        )
+        return None
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    handler.setLevel(level)
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(level)  # as basicConfig does, when something set up logging before it
+    return path
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from ekos_notifier.lock import AlreadyRunning
     from ekos_notifier.service import serve
     from ekos_notifier.store import default_path
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    from pathlib import Path
+    db = Path(args.db) if args.db else default_path()
+    log_file = setup_logging(args.verbose, log_path(db))
 
     from ekos_notifier import config as config_module
     from ekos_notifier.store import IncompatibleDatabase
@@ -291,7 +331,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     for warning in cfg.warnings:
         logger.warning("config: %s", warning)
     try:
-        asyncio.run(serve(args.db or default_path(), config=cfg, watch_config=True))
+        if log_file:
+            logger.info("Logging to %s as well", log_file)
+        asyncio.run(serve(db, config=cfg, watch_config=True))
     except AlreadyRunning as exc:
         logger.error("%s", exc)
         return 1

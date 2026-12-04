@@ -317,6 +317,11 @@ msgstr ""
 msgid "Config error: {exc}"
 msgstr ""
 
+#: ekos_notifier/cli.py
+#, python-brace-format
+msgid "Can't write the log file {path}: {exc}"
+msgstr ""
+
 #: ekos_notifier/cli.py ekos_notifier/weather.py
 msgid "alert"
 msgstr ""
