@@ -5,7 +5,12 @@ Semantic Versioning.
 
 ## Unreleased
 
-Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC 410).
+## 0.3.3 — 2026-12-04
+
+Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC 410): one
+session per night with imaging runs inside it, no summary when you stop the Scheduler yourself,
+quieter regional forecasts, a `doctor` check for missing HFR, and a log file that survives a
+reboot.
 
 - **Fixed: your own Scheduler Stop sent a summary "because the Scheduler finished".** Stopping
   the Scheduler yourself, or a Scheduler that starts and stops a second later with nothing it
