@@ -1,8 +1,9 @@
+import logging
 from importlib.metadata import version
 
 import pytest
 
-from ekos_notifier import __version__
+from ekos_notifier import __version__, cli
 from ekos_notifier.cli import main
 
 
@@ -87,3 +88,43 @@ def test_config_check_shows_dew_and_cooler(tmp_path, capsys):
     assert main(["config", "check", "--config", str(cfg)]) == 0
     out = capsys.readouterr().out
     assert "dew risk: margin under 3 °C" in out and "cooler: off" in out
+
+
+@pytest.fixture
+def root_logging():
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level
+    yield
+    for h in root.handlers:
+        if h not in saved[0]:
+            h.close()
+    root.handlers, root.level = saved[0], saved[1]
+
+
+def test_the_service_logs_to_a_file_next_to_its_database(tmp_path, root_logging):
+    path = cli.log_path(tmp_path / "data" / "ekos-notifier.db")
+    assert path == tmp_path / "data" / "ekos-notifier.log"
+    assert cli.setup_logging(False, path) == path
+    logging.getLogger("ekos_notifier").info("Session started")
+    logging.getLogger("ekos_notifier").debug("not at the default level")
+    for h in logging.getLogger().handlers:
+        h.flush()
+    text = path.read_text()
+    assert "INFO ekos_notifier: Session started" in text and "default level" not in text
+
+
+def test_the_log_file_is_rotated(tmp_path, root_logging, monkeypatch):
+    monkeypatch.setattr(cli, "LOG_MAX_BYTES", 200)
+    path = tmp_path / "ekos-notifier.log"
+    cli.setup_logging(False, path)
+    for n in range(100):
+        logging.getLogger("ekos_notifier").info("line %d", n)
+    files = sorted(p.name for p in tmp_path.iterdir())
+    assert files == [f"ekos-notifier.log{s}" for s in ("", ".1", ".2", ".3", ".4")]
+
+
+def test_an_unwritable_log_file_leaves_the_journal(tmp_path, root_logging, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    assert cli.setup_logging(False, blocker / "ekos-notifier.log") is None
+    assert "Can't write the log file" in capsys.readouterr().err

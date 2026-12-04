@@ -353,10 +353,13 @@ Useful commands:
 ```bash
 systemctl --user status ekos-notifier     # is it running?
 journalctl --user -u ekos-notifier -f     # its log, live (Ctrl-C to stop watching)
+less ~/.local/share/ekos-notifier/ekos-notifier.log   # the same log, kept across reboots
 systemctl --user reload ekos-notifier     # apply config changes now (they apply by themselves anyway)
 ```
 
-Your sessions are in `~/.local/share/ekos-notifier/ekos-notifier.db` (SQLite).
+Your sessions are in `~/.local/share/ekos-notifier/ekos-notifier.db` (SQLite), and the
+service's log is next to it in `ekos-notifier.log` (older ones in `ekos-notifier.log.1` to
+`.4`, 5 MB in all).
 
 ### If the rig itself goes silent
 
@@ -414,12 +417,12 @@ itself and says what to do.
 | The service stopped and the log says the database "has schema N" | It was written by a newer Ekos Notifier (you went back a version). Install the newer version again; the service won't keep retrying until then. |
 | It stops when you log out | Run `loginctl enable-linger` once, so your user services keep running (and start at boot). |
 | No HFR in the summary or digest | KStars measures frames only with **Auto Compute HFR** on, and it's off by default: in KStars, Settings > Configure KStars > FITS, tick it. `doctor` checks. Until then Ekos reports no HFR or star count, so the Clouds alert can only watch the guide star. |
-| The log stops at the last boot | Some systems keep the journal in memory only (a StellarMate rig did), so a reboot loses it. Save it before rebooting: `journalctl --user -u ekos-notifier --since yesterday > ekos-notifier.log`. The night itself is safe in the database either way. |
+| The journal stops at the last boot | Some systems keep the journal in memory only (a StellarMate rig did), so a reboot loses it. The service keeps its own copy of the log, which survives: `~/.local/share/ekos-notifier/ekos-notifier.log`. The night itself is safe in the database either way. |
 | No battery, dew or power alerts | Check what it recognised: `journalctl --user -u ekos-notifier \| grep "INDI recognised"` lists each device and what it reads ("Power Box (battery voltage, current, outputs)"). Not listed? See [Power boxes and weather stations](#power-boxes-and-weather-stations). |
 
 Still stuck? [Open an issue](https://github.com/anandvn/ekos-notifier/issues) with what you ran,
 what it said, the output of `ekos-notifier doctor` (it hides your notifier keys), and the last
-lines of `journalctl --user -u ekos-notifier`.
+lines of `~/.local/share/ekos-notifier/ekos-notifier.log`.
 <!-- --8<-- [end:guide] -->
 
 ## Contributing

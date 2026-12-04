@@ -52,7 +52,7 @@ systemd user service:
 
 ```bash
 ekos-notifier install-service           # write, enable and start it (run again: restarts it)
-journalctl --user -u ekos-notifier -f   # its log
+journalctl --user -u ekos-notifier -f   # its log (also in ~/.local/share/ekos-notifier/ekos-notifier.log)
 ekos-notifier install-service --uninstall
 ```
 
