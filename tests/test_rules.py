@@ -229,3 +229,15 @@ def test_no_summary_for_a_run_the_night_outlived():
     out = r.handle(ev(90000, "run.ended", night="n", reason="night_ended"))
     out += r.handle(ev(90000, "session.closed", night="n", state="closed", reason="night_ended"))
     assert [a for a in out if a.kind == "alert"] == []
+
+
+def test_a_permanent_observatorys_morning_summary():
+    # The Scheduler waits for a job on a later night (seen on the VM, 2026-12-04): the summary
+    # says so, as it would every morning.
+    r = Rules()
+    r.handle(ev(0, "session.started", night="n", reason="scheduler"))
+    r.handle(ev(0, "run.started", night="n", reason="scheduler"))
+    r.handle(ev(60, "capture.frame", type="light", filter="L", exposure=300.0))
+    out = r.handle(ev(29000, "run.ended", night="n", reason="scheduler_waiting"))
+    (summary,) = [a.data for a in out if a.data.get("rule") == "session_summary"]
+    assert "because the Scheduler's next job is on a later night" in summary["body"]

@@ -31,6 +31,8 @@ mostly at dark sites with intermittent internet.
   Lasts until Ekos stops: a Scheduler Stop and restart stays in it. *Runs* (imaging in progress,
   from a Scheduler job's slew or the first Light frame, not while the Scheduler sleeps)
   inside it drive the alerts, digest and summary (decided 2026-12-04, after the first field night).
+  A run also ends when the Scheduler waits for a job on a later night: that covers permanent
+  observatories, so there's no travel/permanent setting (recorded on the VM, 2026-12-04).
   Setup (focus, polar align, calibration, trial guiding) is logged *before* the session and attached.
 - **Alert priorities:** Emergency / High / Normal / Quiet. Normal is batched into the hourly
   digest except time-critical ones (target low, twilight, sequence complete).
