@@ -5,6 +5,14 @@ Semantic Versioning.
 
 ## Unreleased
 
+- **New: a permanent observatory's mornings.** When the Scheduler finishes for the night and
+  waits for its next job on a later night, imaging ends there: the summary comes at dawn
+  ("because the Scheduler's next job is on a later night"), and the alerts and hourly digest
+  stop for the day. Before, a Scheduler set to park and sleep through the day (preemptive
+  shutdown off) kept imaging "in progress" all day: no summary, and a digest every hour. With
+  preemptive shutdown on, the summary already came at dawn. Recorded on the VM over three
+  nights; no setting for the kind of rig is needed.
+
 ## 0.3.3 — 2026-12-04
 
 Fixes from the first full field night (2026-12-02: StellarMate, KStars 3.8.6, IC 410): one

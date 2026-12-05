@@ -78,6 +78,7 @@ END_REASONS = {
     "scheduler_aborted": N_("the Scheduler stopped (aborted)"),
     "scheduler_stopped": N_("you stopped the Scheduler"),
     "scheduler_no_jobs": N_("the Scheduler had no job it could run"),
+    "scheduler_waiting": N_("the Scheduler's next job is on a later night"),
     "sequence_complete": N_("the capture sequence completed"),
     "ekos_stopped": N_("you stopped Ekos"),
     "ekos_lost": N_("Ekos stopped unexpectedly (a crash, or KStars closed)"),

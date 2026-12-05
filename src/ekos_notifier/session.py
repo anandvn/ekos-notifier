@@ -37,7 +37,13 @@ Rules:
   when the user stopped it ("… has not been processed upon scheduler stop", or Capture aborted,
   within ``STOP_WINDOW`` before, and no job completed); ``scheduler_no_jobs`` when it stopped
   itself with nothing it could run ("No executable jobs found."; it wins over Capture
-  aborting). Anything else stays ``scheduler_finished``.
+  aborting). Anything else stays ``scheduler_finished``. Also ``scheduler_waiting``, when the
+  Scheduler says its next job starts on a later night ("Job 'X' scheduled for execution at
+  …", followed by "Observatory scheduled for shutdown…" or "Parking the mount until the job is
+  ready."): the night's imaging is over, whether the Scheduler then shuts down (and reads idle)
+  or sleeps through the day (and reads running; seen on the VM, 2026-12-04). A wait for a job
+  later the same night keeps the run open. This is how a permanent observatory's mornings
+  work, with no setting for the kind of rig.
 - **The session closes** when Ekos stays gone for ``grace`` seconds (a crash or a quick
   reconnect followed by a restart doesn't split the night; the close time is when Ekos went
   away), but not while the Scheduler is still running: its own shutdown can stop Ekos mid-run.
@@ -57,7 +63,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from ekos_notifier.events import Event
@@ -69,6 +75,14 @@ SHUTDOWN_LOGS = ("Disconnecting INDI devices", "proceeding to stop Ekos/INDI")
 # "Job 'X' is complete." and nothing longer: the stages log "Job 'X' slew is complete." too.
 JOB_COMPLETE = re.compile(r"^Job '[^']*' is complete\.$|^Shutdown complete\.$")
 JOB_START = re.compile(r"^Job '[^']*' is slewing to target\.$")
+# The Scheduler waiting for its next job ("… Observatory scheduled for shutdown until next job is
+# ready." or "… Parking the mount until the job is ready."); the time is Qt's TextDate, which is
+# English whatever the language: "Sun Dec 6 18:53:10 2026 UTC-05:00".
+NEXT_JOB = re.compile(
+    r"^Job '[^']*' scheduled for execution at \w{3} (\w{3}) +(\d{1,2}) (\d\d):(\d\d):(\d\d) (\d{4})"
+    r"(?: UTC([+-]\d\d):?(\d\d))?"
+)
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 USER_STOP_LOGS = ("upon scheduler stop",)
 NO_JOBS_LOGS = ("No executable jobs found",)
 STOP_WINDOW = 2.0  # seconds: a user's Stop shows this soon before the Scheduler goes idle
@@ -99,6 +113,22 @@ def _night_over(night: str, now: float) -> bool:
     """True from local noon the day after the night's evening."""
     noon_after = datetime.fromisoformat(night) + timedelta(days=1, hours=12)
     return datetime.fromtimestamp(now) >= noon_after
+
+
+def next_job_time(m: re.Match[str]) -> float | None:
+    """When the Scheduler's next job starts, from a ``NEXT_JOB`` match (None if unreadable)."""
+    mon, day, hh, mm, ss, year, off_h, off_m = m.groups()
+    if mon not in MONTHS:
+        return None
+    try:
+        at = datetime(int(year), MONTHS.index(mon) + 1, int(day), int(hh), int(mm), int(ss))
+    except ValueError:
+        return None
+    if off_h is None:  # no offset given: the rig's own time zone
+        return at.timestamp()
+    sign = -1 if off_h.startswith("-") else 1
+    offset = timedelta(hours=int(off_h), minutes=sign * int(off_m))
+    return at.replace(tzinfo=timezone(offset)).timestamp()
 
 
 class SessionManager:
@@ -185,8 +215,11 @@ class SessionManager:
         done: str | None = None  # the run ended, for this reason
 
         if kind == "ekos.log" and d.get("module") == "Scheduler":
-            if self._scheduler_log(event.ts, str(d.get("text", ""))) and self._scheduler_busy:
+            said = self._scheduler_log(event.ts, str(d.get("text", "")))
+            if said == "job_start" and self._scheduler_busy:
                 out += self._begin(event.ts, "scheduler")
+            elif said == "next_night":
+                done = "scheduler_waiting"
         elif kind == "capture.state" and state == "aborted" and not is_snapshot(d):
             self._capture_aborted_at = event.ts  # the Scheduler going idle right after: a Stop
 
@@ -226,17 +259,23 @@ class SessionManager:
             out.append(self._end_run(event.ts, done))
         return out
 
-    def _scheduler_log(self, ts: float, text: str) -> bool:
-        """Notes what the Scheduler logged; True when a job starts."""
-        if JOB_START.match(text.strip()):
-            return True
-        if JOB_COMPLETE.match(text.strip()):
+    def _scheduler_log(self, ts: float, text: str) -> str | None:
+        """Notes what the Scheduler logged; "job_start" when a job starts, "next_night" when it
+        waits for a job on a later night."""
+        text = text.strip()
+        if JOB_START.match(text):
+            return "job_start"
+        nxt = NEXT_JOB.match(text)
+        if nxt:
+            at = next_job_time(nxt)
+            return "next_night" if at is not None and night_of(at) > night_of(ts) else None
+        if JOB_COMPLETE.match(text):
             self._job_completed = True
         elif any(s in text for s in USER_STOP_LOGS):
             self._stop_logged_at = ts
         elif any(s in text for s in NO_JOBS_LOGS):
             self._no_jobs_at = ts
-        return False
+        return None
 
     def _scheduler_end(self, ts: float) -> str:
         """Why the Scheduler went idle after running (see the module doc)."""

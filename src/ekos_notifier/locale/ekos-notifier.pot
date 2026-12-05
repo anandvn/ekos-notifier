@@ -2349,6 +2349,10 @@ msgid "the Scheduler had no job it could run"
 msgstr ""
 
 #: ekos_notifier/rules.py
+msgid "the Scheduler's next job is on a later night"
+msgstr ""
+
+#: ekos_notifier/rules.py
 msgid "the capture sequence completed"
 msgstr ""
 

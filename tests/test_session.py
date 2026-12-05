@@ -517,3 +517,92 @@ def test_a_job_without_a_slew_step_starts_its_run_on_the_first_light_frame():
         ("run.started", "s1", "light_frame"),
         ("run.ended", "s1", "scheduler_finished"),
     ]
+
+
+# The Scheduler waiting for a later night: a permanent observatory's morning (seen on the VM,
+# KStars 3.8.6, 2026-12-04). EVENING is 21:00 on 2026-11-16; the times below are UTC-05:00.
+
+SHUTDOWN_UNTIL = (
+    "Job 'NGC 188' scheduled for execution at {when} UTC-05:00. Observatory scheduled for "
+    "shutdown until next job is ready."
+)
+PARK_UNTIL = (
+    "Job 'NGC 188' scheduled for execution at {when} UTC-05:00. Parking the mount until the job "
+    "is ready."
+)
+
+
+def dawn(m, text, at="Tue Nov 17 18:53:23 2026"):
+    """Imaging through the night, then the Scheduler's dawn line at 05:03 (8 h 03 min in)."""
+    dawn_offset = 8 * 3600 + 3 * 60
+    return feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        slew(5),
+        ev(60, "capture.frame", type="light"),
+        sched_log(dawn_offset - 60, "Job 'NGC 188' is aborted."),
+        sched_log(dawn_offset, text.format(when=at)),
+    )
+
+
+def test_a_scheduler_shutting_down_until_the_next_night_ends_the_run():
+    m = manager()
+    out = dawn(m, SHUTDOWN_UNTIL)
+    assert runs(out)[-1] == ("run.ended", "s1", "scheduler_waiting")
+    # Then the shutdown: park, Ekos stopped, "Shutdown complete.", idle. Nothing more to end.
+    out = feed(m, sched_log(8 * 3600 + 400, "Shutdown complete."))
+    out += feed(m, ev(8 * 3600 + 401, "scheduler.state", state="idle"))
+    assert runs(out) == []
+    # Ekos stopped by the shutdown closes the session after the grace (seen on the VM); the
+    # evening's wake starts the next one, with its own Starting session.
+    out = feed(
+        m,
+        sched_log(8 * 3600 + 390, "Disconnecting INDI devices..."),
+        ev(8 * 3600 + 395, "ekos.state", state="idle"),
+    )
+    out += m.tick(EVENING + 8 * 3600 + 395 + session.GRACE)
+    assert lifecycle(out) == [("session.closed", "s1", "ekos_stopped", "closed")]
+    out = feed(m, ev(22 * 3600, "scheduler.state", state="running"), slew(22 * 3600 + 5))
+    assert lifecycle(out) == [("session.started", "s2", "scheduler", None)]
+    assert runs(out) == [("run.started", "s2", "scheduler")]
+
+
+def test_a_scheduler_parked_through_the_day_ends_the_run_too():
+    # Preemptive shutdown off: it parks and sleeps, still "running", Ekos still up.
+    m = manager()
+    out = dawn(m, PARK_UNTIL)
+    assert runs(out)[-1] == ("run.ended", "s1", "scheduler_waiting")
+    assert m.state == "active" and not m.running
+    # The session closes quietly at noon; tonight's first slew starts the next one.
+    noon = datetime(2026, 11, 17, 12, 0).timestamp()
+    closed = m.tick(noon)
+    assert lifecycle(closed) == [("session.closed", "s1", "night_ended", "closed")]
+    out = feed(m, slew(22 * 3600 + 5))
+    assert lifecycle(out) == [("session.started", "s2", "scheduler", None)]
+    assert runs(out) == [("run.started", "s2", "scheduler")]
+
+
+def test_a_wait_for_a_job_later_the_same_night_keeps_the_run():
+    m = manager()
+    out = feed(
+        m,
+        ev(0, "scheduler.state", state="running"),
+        slew(5),
+        sched_log(3600, PARK_UNTIL.format(when="Mon Nov 16 23:30:00 2026")),
+        sched_log(3601, PARK_UNTIL.format(when="Tue Nov 17 01:30:00 2026")),  # after midnight
+    )
+    assert runs(out) == [("run.started", "s1", "scheduler")]
+
+
+def test_the_next_jobs_time_is_read_with_or_without_its_offset():
+    def at(text):
+        nxt = session.NEXT_JOB.match(text)
+        return session.next_job_time(nxt) if nxt else None
+
+    line = "Job 'X' scheduled for execution at Sun Dec 6 18:53:10 2026{tz}. Parking the mount…"
+    # With "UTC-05:00", the instant is 23:53:10 UTC whatever the rig's own time zone.
+    assert at(line.format(tz=" UTC-05:00")) == pytest.approx(
+        datetime.fromisoformat("2026-12-06T23:53:10+00:00").timestamp()
+    )
+    assert at(line.format(tz="")) == datetime(2026, 12, 6, 18, 53, 10).timestamp()
+    assert at("Job 'X' scheduled for execution at Sun Foo 6 18:53:10 2026.") is None
