@@ -345,6 +345,11 @@ A typical night sends you:
   reminder** for filters with no flats tonight. None when you stop the Scheduler or Ekos
   yourself: you're at the rig.
 
+In a permanent observatory, where the Scheduler runs night after night, each night is its own
+session: the summary comes at dawn, when the Scheduler shuts down or parks to wait for the
+next night, and Starting session when it wakes in the evening. Using a flats library? Turn the
+Flats reminder off under `messages:` (`flats_reminder: off`).
+
 No internet at the site? Everything is recorded anyway. An alert that can't be delivered is
 retried for 10 minutes (`notify_expire_minutes`), then dropped rather than sent hours late.
 

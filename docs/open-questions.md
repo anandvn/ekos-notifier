@@ -29,9 +29,8 @@ broken night. Then: whether it needs a real night or the VM can do it.
    and Raspberry Pi OS use (if wrong, the service sees nothing there); the minimum KStars
    version, stated in the README; installing from PyPI, now narrowed to Raspberry Pi OS and
    Ubuntu (StellarMate's `curl … | sh` worked on Anand's rig).
-5. **Anand's call: the `rig: travel | permanent` setting.** Needs a recording first (the VM, or
-   a real observatory's logs). Before 1.0 only if permanent observatories are a 1.0 audience;
-   if so, right after item 1.1, and the same VM work can record both.
+5. ~~The `rig: travel | permanent` setting~~ (not needed: recorded on the VM; a run now ends when
+   the Scheduler waits for a later night, which covers a permanent observatory's mornings).
 6. **Low.** The travel-rig gaps (harmless now that tidy-ups send nothing); the KStars segfault
    at the wall-flat step and the Scheduler's guiding-stage timer (KStars bugs, to report
    upstream); the KStars snap (state it's unsupported unless someone asks).
@@ -481,20 +480,44 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       (slew, focus, plate solve or guiding failing past its retries), from the VM's simulators
       with devices switched off; then an alert for "the Scheduler couldn't run its job, and
       why", whether or not a run is in progress.
-- [ ] **A setting for the kind of rig (`rig: travel | permanent`, proposed).** One logic for
-      every workflow means guessing intent; the two kinds of rig define a night differently. A
-      travel rig (set up and torn down nightly, by hand or with the Scheduler): the night is
-      Ekos starting to Ekos stopping, as built above. A permanent observatory (KStars up for
-      weeks, the Scheduler starting and stopping Ekos): the night runs from the Scheduler's
-      evening startup to its dawn shutdown, and the summary comes every morning, whether the
-      Scheduler finished, the weather stopped it, or it sleeps until the next night. With the
-      record and runs split, the setting picks one of two policies inside the session manager
-      and nothing else changes; asked in setup (default `travel`), and `doctor` flags a
-      "travel" rig whose Scheduler runs through the day. Waits for a recording of one (the
-      VM's simulators with a two-night schedule and pre-emptive shutdown, or a real
-      observatory's logs): whether the Scheduler's shutdown stops Ekos, what it reads while it
-      sleeps through the day, and what it logs at shutdown and on waking. Whether it comes
-      before 1.0 depends on whether permanent observatories are a 1.0 audience.
+      **Seen on the VM (2026-12-04):** with the unpark task queue set as the *pre*-startup task
+      (it runs before Ekos and INDI, so the mount isn't there yet), the Scheduler logged
+      "Executing pre-startup tasks from …startup.kstarsqueue..." and then nothing for 30
+      minutes, reading `running` throughout, until stopped. Ekos Notifier said nothing.
+- [x] **A setting for the kind of rig (`rig: travel | permanent`): not needed.** The proposal
+      was one policy per kind of rig, waiting for a recording of a permanent observatory.
+      **Recorded on the VM (2026-12-04, KStars 3.8.6, simulators, the sky clock at 60×):** one
+      target with the twilight constraint, repeating until terminated, over three nights.
+      - **Preemptive shutdown on** (KStars's default, with "stop Ekos after shutdown"): at dawn
+        "Job 'NGC 188' is aborted.", then "Job 'NGC 188' scheduled for execution at Sat Dec 5
+        18:53:23 2026 UTC-05:00. Observatory scheduled for shutdown until next job is ready.",
+        the pre-shutdown queue parked the mount, "INDI devices disconnected.", "Ekos stopped.",
+        "Shutdown complete.", and the Scheduler read **idle** all day. In the evening: "Scheduler
+        is awake.", "Resetting startup state.", "Scheduler started.", Ekos started, the slew.
+        The travel logic already did the right thing: a summary at dawn, the session closed
+        (`ekos_stopped`) 10 minutes after Ekos stopped, and in the evening a new session with
+        its Starting session.
+      - **Preemptive shutdown off:** at dawn "Job 'NGC 188' scheduled for execution at Sun Dec 6
+        18:53:10 2026 UTC-05:00. Parking the mount until the job is ready.", the mount parked,
+        and the Scheduler stayed **running** all day with Ekos up. In the evening: "Scheduler is
+        awake. Jobs shall be started when ready...", "Mount is parked, adding unpark task before
+        slewing.", the slew. The run never ended: no summary, and the hourly digest carried on
+        through the day ("21:00 — All's well" while parked).
+      **Fixed, for every rig:** a run ends (`scheduler_waiting`) when the Scheduler says its next
+      job starts on a later night (the time in "Job 'X' scheduled for execution at …", Qt's
+      English TextDate, read with its UTC offset; `night_of` puts 02:00 with the evening
+      before). Both dawns send their summary at once; a wait for a job later the same night
+      keeps the run open. With preemptive shutdown off, the session then closes quietly at noon
+      and the next evening's slew starts a new one. Not seen yet: preemptive shutdown with
+      "stop Ekos" off (it should read idle with Ekos up, the run ended at dawn, the session
+      closed at noon). Also seen: each morning's summary came with a Flats reminder; a
+      permanent observatory with a flats library may want it off (a `messages:` switch
+      already exists for the reminder).
+      **Method, for next time:** KStars's sky clock (`/KStars/SimClock setClockScale`) drives the
+      Scheduler: its sleep timers are divided by the clock's scale, so a day's sleep at 60×
+      takes 13 real minutes. Ekos switches KStars back to real-time mode each time it starts
+      (`clock_realtime`), so turn it off (`setToggleableActionState`) and set the scale again
+      after each Ekos start; `setLocalTime` jumps are undone the same way.
 - [ ] **Travel-rig gaps (low).** Shutting the computer down within the 10-minute grace leaves
       the session open; it's closed quietly at the next start. A Scheduler shutdown that parks
       without stopping Ekos leaves the session open until you stop Ekos or noon. Harmless now
