@@ -63,7 +63,8 @@ time*.
 | Capture stalled | `capture_stalled` | high | Capture is busy but nothing has finished for twice the exposure plus download (at least 2 minutes). Waiting (for guiding, focus, temperature, the flip) doesn't count. | — |
 | Autofocus failed | `autofocus_failed` | high | Two autofocus runs in a row fail. Ekos's own retries are part of a run. | — |
 | Plate solve failed | `plate_solve_failed` | high | Ekos can't solve a frame and doesn't manage on a retry within 3 minutes. Says whether it was after the flip or a new target, with Ekos's reason. | — |
-| Clouds | `clouds` | high | The guide star fades by half for 2 minutes (PHD2's SNR), or two frames in a row lose half their stars (when Ekos counts stars). A star lost while still bright isn't clouds: that's Guiding lost. The thresholds are a first guess. | `alerts: clouds_drop_percent` (0: off) |
+| Clouds | `clouds` | high | The guide star fades by half for 2 minutes (PHD2's SNR), or two frames in a row lose half their stars (when Ekos counts stars). A star lost while still bright isn't clouds: that's Guiding lost; nor is one running off, more than 20 px from where PHD2 holds it (the mount, not the sky). The thresholds are a first guess. | `alerts: clouds_drop_percent` (0: off) |
+| Mount not responding | `mount_not_responding` | high | Ekos has reported the mount in error for 2 minutes, with no steady good status in between: a lost link to the mount (seen live: a WiFi mount), so guide corrections, the meridian flip and parking can't reach it. Quotes Ekos when it said why. | — |
 | Dew risk | `dew_risk` | high | The dew margin (ambient − dew point) under 2 °C, or humidity over 90 %, for 5 minutes. Names dew heaters that are off. Needs a weather sensor on INDI. With several sensors, the ones at the rig count; regional weather such as OpenWeatherMap only when there's no sensor at the rig. | `alerts: dew_margin_c` (0: off) |
 | Cooler can't hold | `cooler_cant_hold` | high | The camera reached its setpoint, then drifted more than 2 °C above it for 10 minutes. | `alerts: cooler_tolerance_c` (0: off) |
 | Cooler can't reach setpoint | `cooler_cant_reach` | high | The camera is still more than 2 °C above its setpoint 20 minutes after it was set. | `alerts: cooler_tolerance_c` (0: off) |
@@ -97,7 +98,8 @@ Each follows its problem's setting when that's `off` or `digest`.
 | Guiding back within limits | `guiding_poor_cleared` | normal | A frame finishes, after Guiding poor. |
 | Capture running again | `capture_running` | normal | The next frame, after Capture stalled. |
 | Plate solve succeeded | `plate_solve_ok` | normal | The next solve, after Plate solve failed. |
-| Clouds passed | `clouds_cleared` | normal | The guide star has been bright again for 5 minutes, and the latest frame's stars are back. |
+| Clouds passed | `clouds_cleared` | normal | The guide star has been bright again for 5 minutes, and the latest frame's stars are back. With no guide star to judge by, a frame taken since the alert with its stars back. |
+| Mount responding again | `mount_responding` | normal | The mount's status has been good for a minute, after Mount not responding. |
 | Dew risk passed | `dew_risk_cleared` | digest | 10 minutes with the margin 1 °C over the limit and humidity under 85 %. |
 | Cooler at setpoint | `cooler_ok` | normal | The camera is back at its setpoint. |
 | Power output back | `power_output_back` | normal | The output is on and drawing current again. |
