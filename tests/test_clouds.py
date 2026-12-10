@@ -93,6 +93,30 @@ def test_a_lost_faded_star_with_good_frames_earlier_alerts_once():
     assert [a.data["rule"] for a in out] == ["clouds", "clouds_cleared"]
 
 
+def test_a_star_running_off_as_it_trails_is_not_clouds():
+    # Seen live (#65): the mount, no longer guided, ran into its limit; the star walked ~16 px
+    # a step and smeared, its SNR from 490 to 32, and PHD2 lost it.
+    events = [START, guiding()]
+    events += [ev(t, "phd2.step", snr=490.0, dx=-24.0, dy=10.0) for t in range(3, 600, 3)]
+    events += [
+        ev(600 + 3 * i, "phd2.step", snr=480.0 - 50 * i, dx=-20.0, dy=-16.0 * i)
+        for i in range(1, 9)
+    ]
+    events += [ev(630 + 2 * i, "phd2.step", snr=31.87, dx=0.0, dy=0.0, error=2) for i in range(30)]
+    events += [ev(700, "phd2.state", state="lost_lock")]
+    events += [ev(701 + i, "phd2.star_lost", snr=0.0) for i in range(0, 60, 2)]
+    events += [ev(762, "phd2.state", state="stopped")]
+    assert timeline(CloudsRule(), events, until=2000) == []
+    # The same fade with the star held where it should be is clouds.
+    events = [
+        START,
+        guiding(),
+        *[ev(t, "phd2.step", snr=490.0, dx=0.5, dy=-0.3) for t in range(3, 600, 3)],
+    ]
+    events += [ev(t, "phd2.step", snr=60.0, dx=0.8, dy=0.2) for t in range(600, 900, 3)]
+    assert [a.data["rule"] for a in timeline(CloudsRule(), events, until=900)] == ["clouds"]
+
+
 def test_frames_losing_stars():
     frames = [light(300 * i, 400 + i) for i in range(1, 5)]
     frames += [light(1500, 120, hfr=3.1), light(1800, 90, hfr=3.4)]

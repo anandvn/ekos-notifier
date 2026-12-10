@@ -7,7 +7,10 @@ frame at full SNR), which "Guiding lost" covers. Two independent signs, during a
 - **The guide star fades:** PHD2's SNR, median over the last ``RECENT`` seconds, falls by
   ``drop`` (a fraction) from its baseline, the median of the last ``BASELINE`` seconds of clear
   guiding. PHD2 losing the star after it faded keeps the sign up, and so does guiding stopping
-  then, until a new star guides well; otherwise a new star starts a new baseline.
+  then, until a new star guides well; otherwise a new star starts a new baseline. A star more
+  than ``FAR`` pixels from where PHD2 holds it isn't judged at all and starts over: guiding has
+  failed, and a star trailing as it runs off (seen live, #65: a mount into its tracking limit)
+  loses SNR without a cloud in the sky. Guiding lost covers that.
 - **The frames lose stars:** a light frame's star count (when Ekos measures it, from
   ``captureComplete``) falls by ``drop`` from the median of the previous frames with the same
   filter and exposure on the same target.
@@ -26,6 +29,7 @@ cloud over (PHD2's simulator SNR holds at ~40; Ekos reports no star counts on th
 
 from __future__ import annotations
 
+import math
 import statistics
 from collections import deque
 from collections.abc import Iterable
@@ -43,6 +47,7 @@ MIN_FRAMES = 3  # earlier frames before a star count counts
 SUSTAIN = 120.0
 CLEAR_AT = 0.8
 CLEAR_AFTER = 300.0
+FAR = 20.0  # px from the lock position: the star is running off, not guided (normal: under 6)
 NEW_STAR = {"stopped", "selected", "calibrating", "looping"}
 
 
@@ -106,7 +111,10 @@ class CloudsRule(SessionRule):
             self._phd2 = None
             self._new_star(keep_fade=True)
         elif kind == "phd2.step" and isinstance(d.get("snr"), (int, float)):
-            self._step(ts, float(d["snr"]))
+            if self._off_lock(d) > FAR and not d.get("error"):
+                self._new_star()  # moving, not dimming: the mount, not clouds (#65)
+            else:
+                self._step(ts, float(d["snr"]))
         elif kind == "phd2.star_lost" and self._faded_since is not None:
             self._lost += 1
         elif kind == "capture.target" and d.get("target"):
@@ -188,6 +196,13 @@ class CloudsRule(SessionRule):
                 self._clear_since = None
         while self._baseline and ts - self._baseline[0][0] > BASELINE:
             self._baseline.popleft()
+
+    @staticmethod
+    def _off_lock(d: dict) -> float:
+        dx, dy = d.get("dx"), d.get("dy")
+        if isinstance(dx, (int, float)) and isinstance(dy, (int, float)):
+            return math.hypot(dx, dy)
+        return 0.0
 
     def _base(self) -> float | None:
         if len(self._baseline) < MIN_BASELINE:

@@ -11,6 +11,15 @@ Semantic Versioning.
   About 10,000 reached Pushover before it refused the rest, its monthly limit gone, and the
   night's real alerts (digests, Twilight coming, a Weather alert) were lost with them. Only a
   frame taken since the alert can clear it now, and only once the guide star isn't faded.
+- **New: Mount not responding (#66).** When Ekos shows the mount in error for 2 minutes while
+  imaging, you hear about it (High), with what Ekos said. On 2026-12-09 a mount's WiFi link
+  dropped at 23:39 and never came back: the meridian flip was refused, the mount tracked into
+  its limit, and it couldn't be parked at dawn. Ekos Notifier sent the symptoms (Capture
+  stalled, Guiding poor, Guiding lost) but not the cause. Replayed, that night now says
+  "Mount not responding" at 23:41.
+- **Fixed: Clouds when the star ran off, not dimmed (#65).** The same night, the unguided mount
+  ran into its limit and the guide star trailed off the frame, its SNR from 490 to 32: Clouds,
+  under a clear sky. A guide star more than 20 px from where PHD2 holds it is no longer judged.
 - **New: no alert flood, whatever goes wrong (#64).** The same alert is sent at most once every
   10 minutes, and at most 20 alerts an hour (Emergencies apart); what's held back is listed in
   the next hourly digest, which counts repeats ("Clouds ×5000") rather than listing each. A

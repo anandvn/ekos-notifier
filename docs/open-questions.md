@@ -484,6 +484,11 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       (it runs before Ekos and INDI, so the mount isn't there yet), the Scheduler logged
       "Executing pre-startup tasks from …startup.kstarsqueue..." and then nothing for 30
       minutes, reading `running` throughout, until stopped. Ekos Notifier said nothing.
+      **Seen in the field (2026-12-09, #66):** the AM5's WiFi link dropped at 23:39 and never
+      came back. The meridian flip was refused, the mount tracked into its limit, and the
+      dawn park failed ("TELESCOPE_PARK was refused by the device"). Now **Mount not
+      responding**, from Ekos's mount status in error. Still to do: failures before a run
+      (startup, unpark) and a failed park at the Scheduler's shutdown.
 - [x] **A setting for the kind of rig (`rig: travel | permanent`): not needed.** The proposal
       was one policy per kind of rig, waiting for a recording of a permanent observatory.
       **Recorded on the VM (2026-12-04, KStars 3.8.6, simulators, the sky clock at 60×):** one

@@ -70,6 +70,7 @@ ALERTS: dict[str, Alert] = {
     "autofocus_failed": A("high", False, N_("Autofocus failed twice in a row")),
     "plate_solve_failed": A("high", False, N_("Ekos couldn't solve a frame")),
     "clouds": A("high", False, N_("Guide star or frames dimming: clouds or dew")),
+    "mount_not_responding": A("high", False, N_("Ekos reports the mount in error for 2 minutes")),
     "dew_risk": A("high", False, N_("Dew margin small or humidity high")),
     "cooler_cant_hold": A("high", False, N_("Camera drifted above its setpoint")),
     "cooler_cant_reach": A("high", False, N_("Camera never reached its setpoint")),
@@ -96,6 +97,9 @@ ALERTS: dict[str, Alert] = {
     "capture_running": A("normal", True, N_("Capture is making progress again"), "capture_stalled"),
     "plate_solve_ok": A("normal", True, N_("A frame solved again"), "plate_solve_failed"),
     "clouds_cleared": A("normal", True, N_("Stars bright again"), "clouds"),
+    "mount_responding": A(
+        "normal", True, N_("The mount's status is good again"), "mount_not_responding"
+    ),
     "dew_risk_cleared": A("normal", False, N_("Conditions drier again"), "dew_risk"),
     "cooler_ok": A("normal", True, N_("Camera back at its setpoint"), "cooler_cant_hold"),
     "power_output_back": A("normal", True, N_("A power box output is back"), "power_output_off"),

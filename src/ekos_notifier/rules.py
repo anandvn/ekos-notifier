@@ -22,6 +22,7 @@ Rules so far:
 - **Autofocus failed** (High, two failed runs in a row): see ``ekos_notifier.focus``.
 - **Plate solve failed** (High): see ``ekos_notifier.align``.
 - **Clouds** (High) and **Clouds passed**: see ``ekos_notifier.clouds``.
+- **Mount not responding** (High) and **Mount responding again**: see ``ekos_notifier.mount``.
 - **Twilight coming**, **Target low** (Normal), **Meridian flip soon** (Quiet), and **Meridian
   flip failed** and **Meridian flip overdue** (Emergency): see ``ekos_notifier.sky``.
 - **Disk low** (High): see ``ekos_notifier.disk``.
@@ -59,6 +60,7 @@ from ekos_notifier.focus import AutofocusRule
 from ekos_notifier.guiding import RECOVERY, GuidingRule, PoorGuidingRule
 from ekos_notifier.i18n import N_, _, word
 from ekos_notifier.messages import MessageSettings
+from ekos_notifier.mount import MountRule
 from ekos_notifier.power import PowerRule
 from ekos_notifier.session import QUIET_ENDS
 from ekos_notifier.sky import SkyRule
@@ -134,6 +136,7 @@ class Rules:
             AutofocusRule(),
             PlateSolveRule(),
             clouds or CloudsRule(),
+            MountRule(),
             CalibrationRule(),
             PoorGuidingRule(guiding_poor_window, deviation_limit),
             power or PowerRule(),
