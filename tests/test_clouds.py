@@ -75,6 +75,24 @@ def test_fading_then_lost_and_guiding_stopped_still_alerts():
     assert "PHD2 lost the star" in alert.data["body"] and "SNR now lost" in alert.data["body"]
 
 
+def test_a_lost_faded_star_with_good_frames_earlier_alerts_once():
+    # Seen live (#64): frames were fine hours before, then the guide star faded and PHD2 lost
+    # it. "The frames' stars are back" cleared on every tick and Clouds was raised again on the
+    # next, three times a second until morning.
+    frames = [light(300 * i, 400) for i in range(1, 5)]
+    events = [START, guiding(), *frames, *steps(1203, 1800, 40.0), *steps(1800, 1860, 8.0)]
+    events += [ev(1861, "phd2.state", state="lost_lock")]
+    events += [ev(1862 + i, "phd2.star_lost", snr=0.0) for i in range(0, 60, 2)]
+    events += [ev(1922, "phd2.state", state="stopped")]
+    events += [ev(1923 + i, "metric", metric="power.voltage", value=12.0) for i in range(600)]
+    out = timeline(CloudsRule(), events, until=4000)
+    assert [a.data["rule"] for a in out] == ["clouds"]
+    # A frame taken since, with its stars back, clears it once the guide star isn't faded.
+    later = [guiding(4001), *steps(4003, 4500, 15.0), light(4200, 400)]
+    out = timeline(CloudsRule(), events + later, until=4500)
+    assert [a.data["rule"] for a in out] == ["clouds", "clouds_cleared"]
+
+
 def test_frames_losing_stars():
     frames = [light(300 * i, 400 + i) for i in range(1, 5)]
     frames += [light(1500, 120, hfr=3.1), light(1800, 90, hfr=3.4)]

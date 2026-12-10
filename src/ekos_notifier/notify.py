@@ -11,6 +11,17 @@ Which alerts are sent now: Emergency and High always; Normal and Quiet when mark
 (the rest wait for the hourly digest); never one the user turned ``off`` (``messages:`` in the
 config, applied as alerts are raised; see ``ekos_notifier.messages``).
 
+A misfiring rule can't flood you (#64: one raised Clouds three times a second all night and used
+up a month of Pushover in five hours). Per notifier:
+
+- **One of a kind per ``COOLDOWN``:** an alert from a rule that was sent less than 10 minutes ago
+  is held instead.
+- **At most ``MAX_PER_HOUR`` sent in any hour**, Emergencies apart; the rest are held.
+- **Too many requests:** a notifier answering ``429`` (Pushover's monthly limit, ntfy's rate
+  limit) is paused for ``PAUSE`` seconds rather than tried again for every alert.
+
+The hourly digest is exempt from the first two, and lists what was held: every alert is in it.
+
 Priorities map onto notifiers that have levels: Pushover (Emergency repeats every 60 s until
 acknowledged, for up to an hour) and ntfy. Other notifiers get the priority in the title.
 """
@@ -21,7 +32,9 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import time
+from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -36,6 +49,11 @@ CONSUMER = "notify"
 MAX_AGE = 600.0  # seconds: undelivered alerts older than this are dropped
 RETRY_DELAYS = (15, 30, 60, 120)  # then every 2 minutes, until MAX_AGE
 MAX_BACKOFF = 60.0  # seconds between passes after repeated failures
+COOLDOWN = 600.0  # seconds: one alert from a rule per this long
+MAX_PER_HOUR = 20  # alerts sent per notifier per hour, Emergencies apart
+PAUSE = 3600.0  # seconds a notifier answering "429 Too Many Requests" is left alone
+UNLIMITED = {"digest"}  # rules the cooldown and the hourly cap don't apply to
+TOO_MANY = re.compile(r"\b429\b|too many requests", re.IGNORECASE)
 
 PUSHOVER = {
     "emergency": {"priority": "emergency", "interval": "60", "expire": "3600"},
@@ -104,6 +122,11 @@ def should_send(data: dict) -> bool:
     return priority in ("emergency", "high") or bool(data.get("immediate"))
 
 
+def _counts(rule: str, priority: str | None) -> bool:
+    """Whether a sent alert counts toward the hourly cap: Emergencies and the digest don't."""
+    return rule not in UNLIMITED and priority != "emergency"
+
+
 class Notifier:
     def __init__(
         self,
@@ -115,6 +138,9 @@ class Notifier:
         clock: Callable[[], float] = time.time,
         retry_delays: tuple[float, ...] = RETRY_DELAYS,
         max_age: float = MAX_AGE,
+        cooldown: float = COOLDOWN,
+        max_per_hour: int = MAX_PER_HOUR,
+        pause: float = PAUSE,
     ) -> None:
         self.store_path = store_path
         self.urls = {sink_id(u): u for u in urls}
@@ -123,7 +149,15 @@ class Notifier:
         self.clock = clock
         self.retry_delays = retry_delays
         self.max_age = max_age
+        self.cooldown = cooldown
+        self.max_per_hour = max_per_hour
+        self.pause = pause
         self.sent = 0
+        # Per notifier: (sent_at, rule, counts toward the cap) of the last hour's sends, and
+        # when it may be tried again after a 429. Filled from the outbox on the first pass, so
+        # a restart doesn't reset them.
+        self._recent: dict[str, deque[tuple[float, str, bool]]] | None = None
+        self._paused: dict[str, float] = {}
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="notify")
         self._store: Store | None = None
 
@@ -181,8 +215,40 @@ class Notifier:
                     "UPDATE consumers SET last_event_id = ? WHERE name = ?", (last, CONSUMER)
                 )
 
+    def _load_recent(self, store: Store) -> dict[str, deque[tuple[float, str, bool]]]:
+        recent: dict[str, deque[tuple[float, str, bool]]] = {sink: deque() for sink in self.urls}
+        rows = store.db.execute(
+            "SELECT o.sink, o.sent_at, json_extract(e.data, '$.rule') AS rule, e.priority"
+            " FROM outbox o JOIN events e ON e.id = o.event_id"
+            " WHERE o.status = 'sent' AND o.sent_at > ? ORDER BY o.sent_at",
+            (self.clock() - 3600.0,),
+        ).fetchall()
+        for row in rows:
+            if row["sink"] in recent:
+                rule = row["rule"] or ""
+                recent[row["sink"]].append((row["sent_at"], rule, _counts(rule, row["priority"])))
+        return recent
+
+    def _limited(self, sink: str, rule: str, priority: str, now: float) -> str | None:
+        """Why this alert is held rather than sent to ``sink`` now, or None to send it."""
+        assert self._recent is not None
+        recent = self._recent.setdefault(sink, deque())
+        while recent and now - recent[0][0] > 3600.0:
+            recent.popleft()
+        if rule in UNLIMITED:
+            return None
+        last = max((t for t, r, _ in recent if r == rule), default=None)
+        if last is not None and now - last < self.cooldown:
+            return f"one {rule} alert per {self.cooldown / 60:g} min: held for the digest"
+        counted = sum(1 for *_, counts in recent if counts)
+        if _counts(rule, priority) and counted >= self.max_per_hour:
+            return f"over {self.max_per_hour} alerts in an hour: held for the digest"
+        return None
+
     def _send_due(self, store: Store) -> None:
         db = store.db
+        if self._recent is None:
+            self._recent = self._load_recent(store)
         rows = db.execute(
             "SELECT o.id, o.sink, o.attempts, o.last_error, e.ts, e.data"
             " FROM outbox o JOIN events e"
@@ -215,12 +281,28 @@ class Notifier:
                         ("notifier no longer configured", row["id"]),
                     )
                 continue
+            now = self.clock()
+            if self._paused.get(row["sink"], 0.0) > now:
+                continue  # it said "too many requests": left alone until the pause is over
             data = json.loads(row["data"])
+            rule = data.get("rule") or data["title"]
+            held = self._limited(row["sink"], rule, data["priority"], now)
+            if held is not None:
+                with db:
+                    db.execute(
+                        "UPDATE outbox SET status = 'held', last_error = ? WHERE id = ?",
+                        (held, row["id"]),
+                    )
+                log.warning("held %s alert %r: %s", data["priority"], data["title"], held)
+                continue
             error = self.send(url, data["priority"], data["title"], data["body"])
             now = self.clock()
             with db:
                 if error is None:
                     self.sent += 1
+                    self._recent.setdefault(row["sink"], deque()).append(
+                        (now, rule, _counts(rule, data["priority"]))
+                    )
                     db.execute(
                         "UPDATE outbox SET status = 'sent', sent_at = ?,"
                         " attempts = attempts + 1, last_error = NULL WHERE id = ?",
@@ -229,11 +311,24 @@ class Notifier:
                     log.info("sent %s alert: %s", data["priority"], data["title"])
                 else:
                     delay = self.retry_delays[min(row["attempts"], len(self.retry_delays) - 1)]
+                    if TOO_MANY.search(error):
+                        # Over the service's limit: retrying every alert only adds to it (#64).
+                        # What's queued for it waits, and is dropped as it gets too old.
+                        self._paused[row["sink"]] = now + self.pause
+                        log.warning(
+                            "the notifier refused %r as too many requests (%s); not trying it"
+                            " again for %g min",
+                            data["title"],
+                            error,
+                            self.pause / 60,
+                        )
                     db.execute(
                         "UPDATE outbox SET attempts = attempts + 1, next_try = ?,"
                         " last_error = ? WHERE id = ?",
                         (now + delay, error, row["id"]),
                     )
+                    if row["sink"] in self._paused and self._paused[row["sink"]] > now:
+                        continue
                     log.warning(
                         "couldn't send %r (%s); retrying in %ds unless it's older than %g min",
                         data["title"],

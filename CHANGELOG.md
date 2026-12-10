@@ -5,6 +5,18 @@ Semantic Versioning.
 
 ## Unreleased
 
+- **Fixed: Clouds and Clouds passed, three times a second all night (#64).** When PHD2 lost a
+  faded guide star, the Clouds rule cleared the alert on a frame taken hours earlier and raised
+  it again a moment later, on every event until Ekos stopped: 68,772 times on 2026-12-09.
+  About 10,000 reached Pushover before it refused the rest, its monthly limit gone, and the
+  night's real alerts (digests, Twilight coming, a Weather alert) were lost with them. Only a
+  frame taken since the alert can clear it now, and only once the guide star isn't faded.
+- **New: no alert flood, whatever goes wrong (#64).** The same alert is sent at most once every
+  10 minutes, and at most 20 alerts an hour (Emergencies apart); what's held back is listed in
+  the next hourly digest, which counts repeats ("Clouds ×5000") rather than listing each. A
+  notification service answering "too many requests" is left alone for an hour instead of
+  being sent every alert.
+
 - **New: a permanent observatory's mornings.** When the Scheduler finishes for the night and
   waits for its next job on a later night, imaging ends there: the summary comes at dawn
   ("because the Scheduler's next job is on a later night"), and the alerts and hourly digest

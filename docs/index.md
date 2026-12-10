@@ -100,6 +100,11 @@ If an alert can't be delivered because the rig is offline, it's retried for 10 m
 dropped, never sent late; it stays in the session record. Change the window with
 `notify_expire_minutes` in the config.
 
+So that nothing can flood your phone, the same alert is sent at most once every 10 minutes,
+and at most 20 alerts an hour (Emergencies apart). What's held back is listed in the next
+hourly digest. If your notification service answers "too many requests" (Pushover's monthly
+limit, for one), Ekos Notifier leaves it alone for an hour instead of trying every alert.
+
 Alerts so far: **Starting session** (with pre-flight checks: battery, free disk space, dew
 margin and humidity, and camera temperature against its setpoint, whatever your rig reports;
 a failed check is a warning, never a stop), the **session summary** (frames, integration,

@@ -91,6 +91,20 @@ def _lights(frames: Iterable[tuple[str, float]]) -> tuple[str, float]:
     return ", ".join(parts), total
 
 
+def _since_list(since: Iterable[tuple[float, str]]) -> list[str]:
+    """Each alert at its first time, with how many times it came when more than once: a rule
+    that misfires can raise thousands in an hour (#64), more than one message can hold."""
+    first: dict[str, float] = {}
+    count: Counter[str] = Counter()
+    for t, what in sorted(since):
+        first.setdefault(what, t)
+        count[what] += 1
+    return [
+        f"{hhmm(t)} {what}" + (f" ×{count[what]}" if count[what] > 1 else "")
+        for what, t in sorted(first.items(), key=lambda item: item[1])
+    ]
+
+
 class DigestRule(SessionRule):
     SETTINGS = ("enabled", "interval", "align", "min_session")
 
@@ -396,7 +410,7 @@ class DigestRule(SessionRule):
         if outlook:
             lines.append(outlook)
         if self._since:
-            events = "; ".join(f"{hhmm(t)} {what}" for t, what in sorted(self._since))
+            events = "; ".join(_since_list(self._since))
             lines.append(_("Since last: {events}.").format(events=events))
         still = [t for r, t in self._open.items() if r not in self._raised]
         if still:

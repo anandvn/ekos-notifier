@@ -352,6 +352,8 @@ Flats reminder off under `messages:` (`flats_reminder: off`).
 
 No internet at the site? Everything is recorded anyway. An alert that can't be delivered is
 retried for 10 minutes (`notify_expire_minutes`), then dropped rather than sent hours late.
+The same alert goes out at most once every 10 minutes, and at most 20 an hour (Emergencies
+apart); the rest are listed in the hourly digest.
 
 Useful commands:
 
