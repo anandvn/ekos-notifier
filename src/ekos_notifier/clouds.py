@@ -16,7 +16,9 @@ frame at full SNR), which "Guiding lost" covers. Two independent signs, during a
 row have lost stars, and names every sign it has (guide SNR, star counts, HFR, PHD2's star
 losses). Once until **Clouds passed** (Normal, immediate): the guide star back over the
 ``CLEAR_AT`` fraction of its baseline for ``CLEAR_AFTER`` seconds and, if frames are measured,
-the latest frame's stars back too. ``drop`` 0 turns it off.
+the latest frame's stars back too. With no guide star to judge by (Ekos's own guider, or PHD2
+lost it), a frame taken since the alert with its stars back clears it, but only once the guide
+star isn't faded. ``drop`` 0 turns it off.
 
 The thresholds are first guesses, to be tuned against a real cloudy night: the simulators don't
 cloud over (PHD2's simulator SNR holds at ~40; Ekos reports no star counts on them).
@@ -68,13 +70,16 @@ class CloudsRule(SessionRule):
         self._frames: dict[tuple[str, float], list[tuple[int, float | None]]] = {}
         self._dropped: list[tuple[float, int, float, float | None, float | None]] = []
         self._last_frame_ok: bool | None = None
+        self._last_frame_at: float | None = None
         self._raised = False
+        self._raised_at = 0.0
 
     def resume(self, session_id: str | None, alerts: Iterable[Event] = ()) -> None:
         super().resume(session_id, alerts)
         for a in alerts:
             if a.data.get("rule") == "clouds":
                 self._raised = True
+                self._raised_at = a.ts
             elif a.data.get("rule") == "clouds_cleared":
                 self._raised = False
 
@@ -84,6 +89,7 @@ class CloudsRule(SessionRule):
         self._frames.clear()
         self._dropped.clear()
         self._last_frame_ok = None
+        self._last_frame_at = None
 
     # -- events ------------------------------------------------------------------------------
 
@@ -121,6 +127,7 @@ class CloudsRule(SessionRule):
             frames = len(self._dropped) >= 2
             if faded or frames:
                 self._raised = True
+                self._raised_at = now
                 self._clear_since = None
                 return [self._alert(now)]
             return []
@@ -129,8 +136,17 @@ class CloudsRule(SessionRule):
             self._raised = False
             self._clear_since = None
             return [self._cleared(now)]
-        if self._clear_since is None and self._last_frame_ok and not self._baseline:
-            # No guide star to judge by (Ekos's own guider): the frames' stars are back.
+        if (
+            self._faded_since is None
+            and self._clear_since is None
+            and not self._baseline
+            and self._last_frame_ok
+            and self._last_frame_at is not None
+            and self._last_frame_at > self._raised_at
+        ):
+            # No guide star to judge by (Ekos's own guider): a frame since the alert has its
+            # stars back. Not while the guide star is still faded, and not from a frame taken
+            # before the alert: that raised and cleared Clouds on every tick all night (#64).
             self._raised = False
             return [self._cleared(now)]
         return []
@@ -190,6 +206,7 @@ class CloudsRule(SessionRule):
         stars = d.get("star_count")
         if not isinstance(stars, int) or isinstance(stars, bool):
             return  # Ekos didn't measure it
+        self._last_frame_at = ts
         hfr = d.get("hfr") if isinstance(d.get("hfr"), (int, float)) else None
         key = (d.get("filter") or "", float(d.get("exposure") or 0))
         history = self._frames.setdefault(key, [])

@@ -1,3 +1,4 @@
+import time
 from datetime import datetime
 
 import pytest
@@ -230,3 +231,13 @@ def test_conditions_from_indi_and_the_manual_target():
     lines = d.data["body"].splitlines()
     assert lines[0].startswith("NGC 7000 · Ha")
     assert "Camera -10.0 °C · Ambient 14.2 °C · RH 78% · Dew margin 4.1 °C." in lines
+
+
+def test_since_last_counts_repeats_instead_of_listing_them():
+    # Seen live (#64): thousands of Clouds in an hour, more than one message can hold.
+    from ekos_notifier.digest import _since_list
+
+    t0 = time.mktime((2026, 12, 10, 1, 0, 0, 0, 0, -1))
+    since = [(t0 + 120 + i, "Clouds") for i in range(5000)]
+    since += [(t0 + 60, "Guiding lost"), (t0 + 121, "Clouds passed")]
+    assert _since_list(since) == ["01:01 Guiding lost", "01:02 Clouds ×5000", "01:02 Clouds passed"]

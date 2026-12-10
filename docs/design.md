@@ -200,6 +200,13 @@ Messages are in plain English. The Olde English style was dropped (too gimmicky 
 No internet never stops or degrades recording; it only silences outbound messages.
 
 - **Offline at session start:** the notifier is skipped without warning. GUI shows "Offline — recording only".
+- **Never a flood (#64).** A rule that misfires must not empty your notification quota: in
+  one field night a bug raised Clouds three times a second, and Pushover's 10,000 messages a
+  month were gone by 02:33. Per notifier, an alert from a rule sent in the last 10 minutes is
+  held, and so is anything past 20 sent in an hour (Emergencies apart). Held alerts stay
+  recorded (outbox `held`, with why) and the hourly digest, exempt from both, lists them,
+  repeats counted ("Clouds ×5000"). A `429 Too Many Requests` pauses that notifier for an hour
+  rather than retrying each alert into it.
 - **Link drops mid-session:** recording continues. An alert that can't be delivered is retried for a short window (default 10 min, `notify_expire_minutes`), then dropped rather than sent late: alerts arriving after the fact can't be acted on, and a backlog of them on reaching home is noise. This includes the session summary. Dropped alerts stay in the local record (GUI, export); the outbox marks them `dropped` with the reason.
 - **No heartbeat (dropped 2026-11-20).** A dead-man's switch (the rig pings an outside service, which alerts when the pings stop) was planned, to cover what the rig can't report itself: a crash, a power cut, a dead uplink. Dropped before it was built: pinged only during sessions, every normal end of a night looks like silence, so the service alerts each morning unless the check is paused through a service-specific API (Healthchecks' needs an API key in the config); at a dark site with patchy internet it fires whenever the link drops, which is most of what it would say; and the commonest way a rig dies there, the battery, is already an alert before it does (Battery low, then Battery critical). A rig that runs 24/7 (an observatory) is better served by pinging all the time, which needs nothing from Ekos Notifier: the README has a cron recipe.
 - **Local truth:** everything is in the local database first; outbound delivery is a best-effort consumer of it.
