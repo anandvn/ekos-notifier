@@ -2055,6 +2055,10 @@ msgid "Guide star or frames dimming: clouds or dew"
 msgstr ""
 
 #: ekos_notifier/messages.py
+msgid "Ekos reports the mount in error for 2 minutes"
+msgstr ""
+
+#: ekos_notifier/messages.py
 msgid "Dew margin small or humidity high"
 msgstr ""
 
@@ -2139,6 +2143,10 @@ msgid "Stars bright again"
 msgstr ""
 
 #: ekos_notifier/messages.py
+msgid "The mount's status is good again"
+msgstr ""
+
+#: ekos_notifier/messages.py
 msgid "Conditions drier again"
 msgstr ""
 
@@ -2187,6 +2195,37 @@ msgstr ""
 
 #: ekos_notifier/messages.py
 msgid "'digest' can be off, quiet, normal, high or emergency"
+msgstr ""
+
+#: ekos_notifier/mount.py
+msgid "the mount"
+msgstr ""
+
+#: ekos_notifier/mount.py
+#, python-brace-format
+msgid "Ekos has reported {mount} in error since {time} ({duration})."
+msgstr ""
+
+#: ekos_notifier/mount.py
+#, python-brace-format
+msgid "Ekos: “{text}”"
+msgstr ""
+
+#: ekos_notifier/mount.py
+msgid "Guide corrections, the meridian flip and parking can't reach it. Check its connection (USB or WiFi) and power."
+msgstr ""
+
+#: ekos_notifier/mount.py
+msgid "Mount not responding"
+msgstr ""
+
+#: ekos_notifier/mount.py
+msgid "Mount responding again"
+msgstr ""
+
+#: ekos_notifier/mount.py
+#, python-brace-format
+msgid "Ekos reports the mount {state} again ({time})."
 msgstr ""
 
 #: ekos_notifier/notify.py

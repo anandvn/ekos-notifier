@@ -50,6 +50,7 @@ CLEARED_BY = {
     "disk_low": "disk_ok",
     "plate_solve_failed": "plate_solve_ok",
     "clouds": "clouds_cleared",
+    "mount_not_responding": "mount_responding",
     "meridian_flip_failed": "meridian_flip_done",
     "meridian_flip_overdue": "meridian_flip_done",
     "weather_alert": "weather_ok",
