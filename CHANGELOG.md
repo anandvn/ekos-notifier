@@ -5,6 +5,13 @@ Semantic Versioning.
 
 ## Unreleased
 
+## 0.3.4 — 2026-12-27
+
+Fixes from the field night of 2026-12-09, when a mount's WiFi link dropped and a Clouds bug
+used up a month of Pushover in five hours: no alert flood whatever goes wrong, Mount not
+responding, no Clouds for a star running off, and the summary at dawn when the Scheduler waits
+for its next night.
+
 - **Fixed: Clouds and Clouds passed, three times a second all night (#64).** When PHD2 lost a
   faded guide star, the Clouds rule cleared the alert on a frame taken hours earlier and raised
   it again a moment later, on every event until Ekos stopped: 68,772 times on 2026-12-09.
