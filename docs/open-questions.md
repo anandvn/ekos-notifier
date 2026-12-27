@@ -4,36 +4,46 @@ Work through these with the INDI simulators and PHD2's simulator camera running.
 Record each finding here (tick the box, add a line under it) and update `docs/design.md`
 and `CLAUDE.md` if a decision changes.
 
-## Priorities (2026-12-04)
+## Priorities (2026-12-27)
 
-The open items below, in the order to work on them, judged against 1.0 (alerts, digest and
-session record, field-tested). First: anything that would leave an imager without word of a
-broken night. Then: whether it needs a real night or the VM can do it.
+The open items below, in the order to work on them, judged against 1.0 (field-tested on
+StellarMate, and Astroberry given a tester; docs complete for what's built; the test matrix in
+CI: see the roadmap in `docs/design.md`). First: anything that would leave an imager without
+word of a broken night. Then: whether it needs a real night or the VM can do it. Where things
+stand after 0.3.4 and two field nights (2026-12-02 and 2026-12-09).
 
 1. **Do next, on the VM.**
-   1. Ekos failures while the Scheduler runs ("First field night"). A night that silently
-      never starts is the worst outcome. Record on the VM with things broken one at a time: a
-      device switched off, an unpark that fails, a 1 s solver timeout, guiding that never
-      settles.
+   1. Failures before or around a run ("Ekos failures while the Scheduler runs"). A mount
+      dropping mid-run is covered now (Mount not responding, #66); still silent: a Scheduler
+      startup that fails or hangs (Ekos or INDI won't start, a device won't connect, the unpark
+      fails), a job failing past its retries, and a park refused at the Scheduler's shutdown
+      (seen 2026-12-09). Record on the VM with things broken one at a time, then one alert for
+      "the Scheduler couldn't run its job, and why".
    2. A failed plate solve, live: comes with item 1's recording.
-   3. Guiding lost and clouds, simulated: PHD2's simulator camera has a clouds setting.
-2. **Before the next field night.**
-   1. ~~The service's own log file~~ (done: `ekos-notifier.log` next to the database).
-   2. Why the 20:00 Starting session failed to send: watch for it; the log file now keeps it.
-   3. Checklist for the night: Auto Compute HFR on (the summary's HFR, the Clouds alert's frame
-      check); the battery levels against the battery itself; a stretch offline (dropped after
-      10 min, nothing sent late, nothing lost; can also be tried at home).
-3. **Before 1.0, needs more real nights.** Clouds on a real night (the thresholds are
-   guesses); the default dew margin for humid sites.
+   3. The 1.0 test matrix in CI ("Fixtures to record"): replays for no power box, a weather
+      station only, a temperature/humidity sensor only, each preset, a device disconnecting
+      mid-night and Ekos's own guider, plus the 2026-12-09 night, scrubbed, as a regression
+      fixture.
+   4. Guiding lost and clouds, simulated: PHD2's simulator camera has a clouds setting.
+2. **Before the next field night (the rig).** Upgrade to 0.3.4. The AM5 on USB, or its WiFi
+   checked: its link dropped on 2026-12-05 and 2026-12-09. Pushover again after the quota
+   resets on 2027-01-01 (or a new application token). Auto Compute HFR on (still off on
+   2026-12-09: the summary's HFR, the Clouds alert's frame check). The battery levels against
+   the battery itself. A stretch offline (can also be tried at home).
+3. **Before 1.0, needs more real nights.** Clouds on a real cloudy night (the thresholds are
+   still guesses; the only real Clouds so far was a false one); the 0.3.4 fixes seen live (no
+   flood, Mount not responding); the default dew margin for humid sites.
 4. **For the public release (first-run experience elsewhere).** Which session bus Astroberry
    and Raspberry Pi OS use (if wrong, the service sees nothing there); the minimum KStars
-   version, stated in the README; installing from PyPI, now narrowed to Raspberry Pi OS and
-   Ubuntu (StellarMate's `curl … | sh` worked on Anand's rig).
-5. ~~The `rig: travel | permanent` setting~~ (not needed: recorded on the VM; a run now ends when
-   the Scheduler waits for a later night, which covers a permanent observatory's mornings).
-6. **Low.** The travel-rig gaps (harmless now that tidy-ups send nothing); the KStars segfault
+   version, stated in the README; installing from PyPI on Raspberry Pi OS and Ubuntu
+   (StellarMate's `curl … | sh` worked on Anand's rig).
+5. **Low.** The travel-rig gaps (harmless now that tidy-ups send nothing); the KStars segfault
    at the wall-flat step and the Scheduler's guiding-stage timer (KStars bugs, to report
    upstream); the KStars snap (state it's unsupported unless someone asks).
+
+Done since the last list (2026-12-04): the service's own log file (0.3.3); no `rig:` setting
+needed, a run ends when the Scheduler waits for a later night (#63); the 2026-12-09 night's
+fixes (#64–#66, 0.3.4).
 
 ## Field test (0.3, a real rig)
 
@@ -54,13 +64,20 @@ problem replayable.
       presets below). Battery levels match the battery you use. **2026-12-02:** the Pegasus PPBM
       was recognised through the standard power interface (voltage, current, power, outputs,
       dew heaters) and its sensor's temperature and humidity counted over OpenWeatherMap's. The
-      battery levels against the battery itself are still to check.
+      battery levels against the battery itself are still to check. **2026-12-09:** the PPBM
+      read 11.3–12.1 V all night (mean 11.9 V) and no battery alert was sent; replayed with the
+      default AGM levels (low 12.0 V) it raises Battery low, so the rig's own levels decided
+      that. Check them against what the battery really does.
 - [x] A full Scheduler night: Starting session, the digests, the summary and the flats reminder
       say the right things; no alert you'd call noise. **Done (2026-12-02, see "First field
       night" below):** right apart from the noise found there, now fixed.
-- [ ] A real failure or two, if the night offers them: clouds (thresholds below), a failed plate
+- [x] A real failure or two, if the night offers them: clouds (thresholds below), a failed plate
       solve (below), guiding lost, a meridian flip. **2026-12-02:** a meridian flip (01:10,
       no false alarm through PHD2's star losses around it); no real failure yet.
+      **2026-12-09 (see "Second field night"):** the mount's link lost mid-run, then a refused
+      meridian flip, capture stalled, guiding poor and guiding lost. The symptoms were alerted
+      but not the cause (now Mount not responding), and a Clouds bug flooded the notifier.
+      Clouds and a failed plate solve, for real, have their own items below.
 - [ ] Offline at the site: alerts dropped after 10 minutes, nothing sent late, nothing lost from
       the record.
 - [x] The KStars version on the rig, for the minimum-version item below. **3.8.6** (Flatpak),
@@ -71,6 +88,11 @@ problem replayable.
       set to park on weather wasn't checked). The forecast at 1 was noise: see "First field night". A cloud/rain sensor at
       the rig hasn't been seen yet. Seen on the INDI weather simulator (a fixture) and built
       from real property definitions (#54); a real device's Alert hasn't been recorded yet.
+      **2026-12-09:** OpenWeatherMap's forecast at 2 again (23:24, 05:04), worded "forecast:
+      alert (2)" and marked regional; no Weather alert noise from the forecast at 1. The
+      Scheduler didn't act on the 23:24 one; it aborted the job at 05:04, 47 s before the
+      second, but logged no reason (more likely its twilight constraint: Twilight coming was at
+      04:50).
 
 ## Ekos / KStars
 
@@ -266,6 +288,16 @@ problem replayable.
 
 ## Fixtures to record
 
+- [ ] **The 1.0 test matrix in CI** (`docs/design.md`, "Test matrix"): simulation replays for
+      no power box, a weather station only, a temperature/humidity sensor only, each preset, a
+      device disconnecting mid-night, Ekos's internal guider instead of PHD2, and Flatpak
+      StellarMate. CI runs the tests on Python 3.10–3.14 today, with three replay fixtures (the
+      M 31 sample night, the German-language failures, weather rain) and four INDI captures;
+      the rest are to record on the VM.
+- [ ] **The 2026-12-09 night as a regression fixture**, scrubbed (site, hostname): the mount
+      dropping mid-run (#66), the star running off (#65) and the Clouds flip-flop (#64). The
+      database and KStars log were collected; the tests rebuild its sequences by hand for now.
+
 - [x] One full simulated night (setup → scheduler session → flip → park) recorded as a replay
       fixture for CI and for "simulate a night".
       **Not yet (2026-11-15).** `tools/record_night.py` (recorder) and `tools/sim_night.py`
@@ -368,6 +400,10 @@ These change how the Ekos adapter and alert rules must work.
       Record a night with passing cloud and check when it fires and clears, and whether thin
       cloud or the moon rising trips it. PHD2's simulator camera has a clouds setting that could
       exercise the guide-star path before that.
+      **2026-12-09:** the first real Clouds was false: the unguided mount ran into its limit and
+      the guide star trailed off the frame, its SNR from 490 to 32 (#65, fixed in 0.3.4: a star
+      more than 20 px off its lock position isn't judged). The same alert then raised and
+      cleared three times a second all night (#64, fixed). A real cloudy night is still to see.
 - [x] **`captureComplete` reports `hfr = -1` and `starCount = 0` for every light frame**, with
       stars plainly present (guiding and plate solving worked). Find out whether Capture only
       measures HFR when an option is on; the session summary's median HFR depends on it.
@@ -550,8 +586,49 @@ the user stopped and one the Scheduler stopped itself. 31 alerts; the database, 
       the last boot (journald in memory only, it seems). **Fixed:** the service keeps its own
       log file next to the database (`ekos-notifier.log`, rotated at 1 MB, five kept) as well
       as the journal, rather than changing StellarMate's journald settings.
-- [ ] **Why the 20:00 Starting session failed to send** is unknown (journal lost). Watch for it
+- [x] **Why the 20:00 Starting session failed to send** is unknown (journal lost). Watch for it
       on the next night: the outbox keeps the error, and the log file keeps the warning.
+      **Not seen again (2026-12-09):** Starting session and everything else went at the first
+      try until the flood; the few connection errors that night were Pushover refusing during
+      it. Closed unless it comes back.
+
+## Second field night (2026-12-09, Anand's rig)
+
+StellarMate (Flatpak KStars 3.8.6), Ekos Notifier 0.3.3, PHD2 2.6.14; same rig as the first
+night (ZWO AM5 on WiFi). IC 410 with the Scheduler: session 20:48, runs 20:48 (you stopped it)
+and 20:57 until you stopped Ekos at 06:58. The database, KStars logs and `.analyze` file were
+collected after the night, with the service's journal for the whole night.
+
+- [x] **The mount's WiFi link dropped mid-run and never came back (#66).** 23:39 "Serial read
+      error: Timeout", "Error reading RA/DEC", then "Broken pipe" about 75,000 times until
+      morning. Ekos's mount status went `error`, flapping error/idle/tracking every few seconds
+      until 23:45, then stayed `error`. Guide corrections stopped reaching the mount (the star
+      sat 24 px off lock), the flip due at 23:46 was refused every second ("No meridian flip:
+      mount not tracking, current state: Error"), the mount tracked into its limit at 00:50,
+      and the shutdown's park at 05:10 was refused ("TELESCOPE_PARK was refused by the
+      device"). Alerts sent: Capture stalled (23:48), Guiding poor (00:03), Guiding lost
+      (00:55), the symptoms only. **Fixed (0.3.4):** Mount not responding; replayed, 23:41.
+      The same mount was in error from 21:13 on 2026-12-05 too.
+- [x] **Clouds flip-flopped all night and used up Pushover's month (#64).** From 00:52 the
+      rule raised and cleared on every event: 68,772 of each. About 10,100 were delivered
+      before Pushover answered 429 at 02:33, and each refusal was retried (about 36,000 more
+      attempts). Lost with them: five hourly digests, Twilight coming, the 05:04 Weather alert,
+      Capture running again. **Fixed (0.3.4):** the rule itself; at most one alert from a rule
+      per 10 min and 20 an hour (Emergencies apart); a 429 pauses that notifier for an hour;
+      the digest counts repeats.
+- [x] **The first Clouds was the mount, not the sky (#65).** **Fixed (0.3.4)**, see "Clouds on
+      a real night".
+- [x] **Meridian flip overdue stayed silent:** it watches for a mount still tracking past the
+      flip, and the mount read `error`. Mount not responding covers it now.
+- [ ] **The refused park at the Scheduler's shutdown was silent** (05:10, "Pre-shutdown queue
+      failed: … was refused by the device (Alert)"; "Failure action: Aborting entire queue").
+      No alert for a mount left unparked at dawn while Ekos still runs; part of "Ekos failures
+      while the Scheduler runs".
+- [x] **No summary in the morning:** you stopped Ekos at 06:58, which ends quietly by design.
+      With 0.3.4 (#63) the Scheduler's "Job 'IC 410' scheduled for execution at Thu Dec 10
+      19:46:01 2026" at 05:04 ends the run and sends the summary then (replayed).
+- [x] **`notify_expire_minutes` on the rig is 2** ("not delivered within 2 min"), not the
+      default 10: your choice, noted so a 2-minute drop isn't read as a bug.
 
 ## Simulator setup for development
 
