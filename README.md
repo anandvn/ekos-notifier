@@ -6,7 +6,8 @@ Ekos Notifier is a companion service for KStars/Ekos astrophotography rigs. It r
 computer, watches the night, and:
 
 - **Alerts you when it matters**: guiding lost, capture aborted, clouds, dew coming, battery low,
-  a failed meridian flip, the mount left unparked, bad weather. Not every lost star.
+  a failed meridian flip, a mount that stops responding or is left unparked, bad weather. Not
+  every lost star, and never a flood.
 - **Sends an hourly digest** ("23:00 — All's well") with the target, progress, guiding and
   conditions.
 - **Records every night as a session**: every frame, guide step, Ekos state change and reading,
@@ -23,8 +24,9 @@ your equipment.
 <img width="301" height="654" alt="Notifications" src="https://github.com/user-attachments/assets/8114d98b-2644-4383-b569-4c8b6767041b" />
 <img width="301" height="654" alt="Session Summaries" src="https://github.com/user-attachments/assets/8e7ffaba-7b88-4ed9-a58d-4d49e9c5d95a" />
 
-> **Status: pre-alpha, heading for field testing.** It runs and alerts today, but hasn't had a
-> season on real rigs yet, and settings may change before 1.0. After 1.0: a web dashboard, and
+> **Status: pre-alpha, in field testing (0.3.x).** It runs and alerts today and has been through
+> its first nights on a real rig, but hasn't had a season yet, and settings may change before
+> 1.0. After 1.0: a web dashboard, and
 > carrying each night's data home. See
 > [the design](https://github.com/anandvn/ekos-notifier/blob/main/docs/design.md) and [the roadmap](https://github.com/anandvn/ekos-notifier/blob/main/docs/design.md#roadmap).
 
@@ -59,7 +61,7 @@ curl -fsSL https://raw.githubusercontent.com/anandvn/ekos-notifier/main/install.
 ```
 
 > That installs the latest release from [PyPI](https://pypi.org/project/ekos-notifier/). For a
-> given version add `-s -- --from 0.2.0`; for the latest code from GitHub, `-s -- --from main`.
+> given version add `-s -- --from 0.3.4`; for the latest code from GitHub, `-s -- --from main`.
 
 The installer:
 
@@ -339,8 +341,8 @@ A typical night sends you:
 - **an hourly digest**, silent when all's well: target, filter and progress, frames and
   integration, guiding, conditions, and anything that happened;
 - **alerts** when something needs you, and an all-clear when it has sorted itself out;
-- **Session summary** when imaging ends on its own (the Scheduler finishes, or your sequence
-  completes): frames per filter, integration, median HFR and guide RMS, temperature range,
+- **Session summary** when imaging ends on its own (the Scheduler finishes, waits for its
+  next job on a later night, or your sequence completes): frames per filter, integration, median HFR and guide RMS, temperature range,
   lowest battery, the problems raised and whether the mount is parked; and a **Flats
   reminder** for filters with no flats tonight. None when you stop the Scheduler or Ekos
   yourself: you're at the rig.
@@ -425,6 +427,9 @@ itself and says what to do.
 | It stops when you log out | Run `loginctl enable-linger` once, so your user services keep running (and start at boot). |
 | No HFR in the summary or digest | KStars measures frames only with **Auto Compute HFR** on, and it's off by default: in KStars, Settings > Configure KStars > FITS, tick it. `doctor` checks. Until then Ekos reports no HFR or star count, so the Clouds alert can only watch the guide star. |
 | The journal stops at the last boot | Some systems keep the journal in memory only (a StellarMate rig did), so a reboot loses it. The service keeps its own copy of the log, which survives: `~/.local/share/ekos-notifier/ekos-notifier.log`. The night itself is safe in the database either way. |
+| "Mount not responding" | Ekos shows the mount in error: its link to the mount has dropped (seen with a mount on WiFi), so guiding, the meridian flip and parking can't reach it. Check the cable or WiFi and the mount's power; a USB cable is the safer choice for an unattended night. Reconnecting the mount in Ekos's INDI panel may bring it back. |
+| An alert came only in the digest | The same alert is sent at most once every 10 minutes, and at most 20 alerts an hour (Emergencies apart); the rest are listed in the next hourly digest. The log says `held … for the digest`. |
+| The log says "too many requests" | Your notification service refused more messages: Pushover's monthly limit of 10,000 per app, or ntfy's rate limit. Ekos Notifier leaves it alone for an hour at a time and the night is still recorded. For Pushover, wait for the 1st of the month or make a new application token. |
 | No battery, dew or power alerts | Check what it recognised: `journalctl --user -u ekos-notifier \| grep "INDI recognised"` lists each device and what it reads ("Power Box (battery voltage, current, outputs)"). Not listed? See [Power boxes and weather stations](#power-boxes-and-weather-stations). |
 
 Still stuck? [Open an issue](https://github.com/anandvn/ekos-notifier/issues) with what you ran,
